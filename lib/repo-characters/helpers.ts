@@ -62,13 +62,14 @@ export function createHoodieDecalTexture(): THREE.CanvasTexture {
 export function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
   if (!gl) return false;
   try {
+    const pattern = /SwiftShader|llvmpipe|softpipe|Software|Subzero|Mesa Offscreen|Chromium/i;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     if (ext) {
       const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '');
-      return /SwiftShader|llvmpipe|softpipe|Software/i.test(renderer);
+      if (pattern.test(renderer)) return true;
     }
     const basic = String(gl.getParameter(gl.RENDERER) ?? '');
-    return /SwiftShader|llvmpipe|softpipe|Software/i.test(basic);
+    return pattern.test(basic);
   } catch {
     return false;
   }

@@ -1,15 +1,24 @@
-import type {NextConfig} from 'next';
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   devIndicators: false,
   reactStrictMode: true,
+  allowedDevOrigins: [
+    '*.asia-east1.run.app',
+    'aaravkharade.duckdns.org',
+    'localhost',
+    '127.0.0.1',
+  ],
+  experimental: {
+    devtoolSegmentExplorer: false,
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },
   typescript: {
     ignoreBuildErrors: false,
   },
-  // Allow GitHub OpenGraph preview assets.
+  // Allow GitHub OpenGraph preview assets & verified YouTube channel avatar.
   images: {
     remotePatterns: [
       {
@@ -27,6 +36,12 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'repository-images.githubusercontent.com',
+        port: '',
+        pathname: '/**',
+      },
+      {
+        protocol: 'https',
+        hostname: 'yt3.googleusercontent.com',
         port: '',
         pathname: '/**',
       },

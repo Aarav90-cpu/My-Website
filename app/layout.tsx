@@ -10,6 +10,8 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/caveat/600.css';
+import '@fontsource/caveat/700.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -36,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className="min-h-screen antialiased selection:bg-[#C8370E]/20 selection:text-[#C8370E] dark:selection:bg-[#FF5A26]/25 dark:selection:text-[#FF5A26]"
+        className="min-h-screen antialiased selection:bg-[var(--accent)]/25 selection:text-[var(--accent)]"
         suppressHydrationWarning
       >
         {children}

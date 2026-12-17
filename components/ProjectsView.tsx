@@ -25,7 +25,7 @@ const FILTER_TABS: { id: ProjectCategory; label: string }[] = [
   { id: 'all', label: 'All Works' },
   { id: 'systems', label: 'OS & Systems' },
   { id: 'graphics', label: 'Remotion & 3D' },
-  { id: 'tooling', label: 'Tools & Audio' },
+  { id: 'tooling', label: 'Tools & Docs' },
 ];
 
 export default function ProjectsView({
@@ -68,15 +68,15 @@ export default function ProjectsView({
   return (
     <section
       aria-label="GitHub Projects"
-      className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-14"
+      className="smart-shell py-8 sm:py-12"
     >
       {/* Header & Monochrome Summary */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6">
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs font-medium text-[#C8370E] dark:text-[#FF5A26]">
+          <p className="text-xs font-medium text-[var(--accent)]">
             @Aarav90-cpu · ARK-OS-Swift-and-Linux · ARKHandlesMusic
           </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-950 dark:text-white [text-wrap:balance]">
+          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-950 dark:text-white cel-heading-ink [text-wrap:balance]">
             Projects &amp; Open-Source Works
           </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-xl">
@@ -123,7 +123,7 @@ export default function ProjectsView({
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#C8370E] dark:bg-[#FF5A26]"
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
                   />
                 )}
                 <span>{tab.label}</span>
@@ -154,7 +154,7 @@ export default function ProjectsView({
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white cursor-pointer whitespace-nowrap"
               >
                 <Search
-                  className="h-3.5 w-3.5 text-[#C8370E] dark:text-[#FF5A26]"
+                  className="h-3.5 w-3.5 text-[var(--accent)]"
                   aria-hidden="true"
                 />
                 <span>Search</span>
@@ -170,7 +170,7 @@ export default function ProjectsView({
                   Filter repositories by keyword or language
                 </label>
                 <Search
-                  className="pointer-events-none ml-3.5 h-3.5 w-3.5 shrink-0 text-[#C8370E] dark:text-[#FF5A26]"
+                  className="pointer-events-none ml-3.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
                   aria-hidden="true"
                 />
                 <input
@@ -277,7 +277,7 @@ export default function ProjectsView({
                         {project.tagline}
                       </p>
                       {project.subsystems && project.subsystems.length > 0 && (
-                        <p className="mt-0.5 text-[11px] font-mono text-[#C8370E] dark:text-[#FF5A26]">
+                        <p className="mt-0.5 text-[11px] font-mono text-[var(--accent)]">
                           Includes {project.subsystems.length} subsystems (libark, sash, sdk...)
                         </p>
                       )}
@@ -293,7 +293,7 @@ export default function ProjectsView({
                         <button
                           type="button"
                           onClick={() => onSelectProject(project)}
-                          className="inline-flex items-center gap-1 rounded-full bg-zinc-100/90 dark:bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-zinc-900 hover:text-[#C8370E] dark:text-zinc-100 dark:hover:text-[#FF5A26] float-pill cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                          className="inline-flex items-center gap-1 rounded-full bg-zinc-100/90 dark:bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-zinc-900 hover:text-[var(--accent)] dark:text-zinc-100 dark:hover:text-[var(--accent)] float-pill cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />

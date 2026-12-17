@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThemeMode } from '@/lib/portfolio-data';
 import {
   buildBasePersonRig as buildBasePersonGeometryRig,
   applyPoseToSkeleton as applyGeometryPose,
 } from '@/lib/repo-characters/basePersonGeometry';
-import { evaluateBasePersonPose } from '@/lib/repo-characters/basePersonRig';
+import {
+  evaluateBasePersonPose,
+  evaluateTypingCodeCursor,
+} from '@/lib/repo-characters/basePersonRig';
 import {
   createSkinnedOutlineMaterial,
   createSmoothCelMaterial,
@@ -24,23 +27,23 @@ import {
   detectSoftwareWebGL,
   scheduleNextPacedFrame,
 } from '@/lib/repo-characters/helpers';
-import { GlidingTabPill } from './HighCraftUI';
 
 interface DeskCoder3DProps {
   theme: ThemeMode;
   animationsEnabled: boolean;
+  accentColor: string;
 }
 
 type CodeFileTab = 'libark' | 'characters' | 'fetchit';
+const CODE_TABS_ORDER: CodeFileTab[] = ['libark', 'characters', 'fetchit'];
 
 const CODE_SNIPPETS: Record<
   CodeFileTab,
-  { filename: string; lang: string; accent: string; lines: string[] }
+  { filename: string; lang: string; lines: string[]; lineLengths: number[] }
 > = {
   libark: {
     filename: 'libark/posix.swift',
     lang: 'Swift · ARK-OS',
-    accent: '#FF5A26',
     lines: [
       'import Glibc',
       '',
@@ -53,11 +56,11 @@ const CODE_SNIPPETS: Record<
       '  }',
       '}',
     ],
+    lineLengths: [12, 0, 21, 23, 37, 34, 52, 5, 3, 1],
   },
   characters: {
     filename: 'Characters/BasePerson.tsx',
     lang: 'TSX · Remotion 3D',
-    accent: '#FF5A26',
     lines: [
       'export const BasePersonTyping = ({ frame }) => {',
       '  const t = frame / 60;',
@@ -70,11 +73,11 @@ const CODE_SNIPPETS: Record<
       '  );',
       '};',
     ],
+    lineLengths: [48, 21, 51, 10, 17, 32, 17, 6, 4, 2],
   },
   fetchit: {
     filename: 'fetchIt/crawler.py',
     lang: 'Python · Tooling',
-    accent: '#FF5A26',
     lines: [
       'def bundle_docs(seed_url: str) -> str:',
       '    pages = crawl_tree(seed_url, max_depth=3)',
@@ -84,8 +87,98 @@ const CODE_SNIPPETS: Record<
       'if __name__ == "__main__":',
       '    print(bundle_docs("https://docs.ark-os.dev"))',
     ],
+    lineLengths: [38, 45, 56, 25, 0, 25, 49],
   },
 };
+
+function createWoodGrainTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ece8df';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Subtle brushed ash-wood planks & fine horizontal fiber lines
+    for (let y = 0; y < 256; y += 3) {
+      const wave = Math.sin(y * 0.11) * 10 + Math.cos(y * 0.27) * 6;
+      const shade = Math.round(224 + Math.sin(y * 0.19) * 14);
+      ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 10})`;
+      ctx.fillRect(0, y, 512, 2);
+      ctx.strokeStyle = 'rgba(130, 120, 108, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, y + 1);
+      ctx.bezierCurveTo(170, y + 1 + wave * 0.15, 340, y + 1 - wave * 0.15, 512, y + 1);
+      ctx.stroke();
+    }
+    // Delicate desk edge chamfer border
+    ctx.strokeStyle = 'rgba(60, 58, 56, 0.22)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 506, 250);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createDeskMatTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#c8ced9';
+    ctx.fillRect(0, 0, 512, 256);
+    // Subtle micro-weave pattern + stitched perimeter
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    for (let y = 0; y < 256; y += 6) {
+      for (let x = (y % 12 === 0 ? 0 : 3); x < 512; x += 6) {
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.setLineDash([7, 5]);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, 492, 236);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function drawPhoneScreen(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  accent: string,
+) {
+  ctx.fillStyle = '#090b10';
+  ctx.fillRect(0, 0, w, h);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, accent);
+  g.addColorStop(0.55, '#111624');
+  g.addColorStop(1, '#090b10');
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('19:42', w * 0.5, 58);
+
+  ctx.fillStyle = accent;
+  ctx.fillRect(w * 0.2, 86, w * 0.6, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(w * 0.16, 112, w * 0.68, 34);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(w * 0.16, 156, w * 0.68, 34);
+}
 
 function drawMonitorScreen(
   ctx: CanvasRenderingContext2D,
@@ -93,19 +186,22 @@ function drawMonitorScreen(
   h: number,
   tab: CodeFileTab,
   timeSec: number,
+  accentColor: string,
 ) {
   const snippet = CODE_SNIPPETS[tab];
   // Crisp dark IDE backdrop inside the 3D monitor
   ctx.fillStyle = '#090b10';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle ambient top glow matching studio accent
+  // Dynamic universal accent ambient corner glow
   const glow = ctx.createLinearGradient(0, 0, w, h);
-  glow.addColorStop(0, 'rgba(255, 90, 38, 0.08)');
-  glow.addColorStop(0.5, 'rgba(15, 23, 42, 0)');
-  glow.addColorStop(1, 'rgba(59, 130, 246, 0.05)');
+  glow.addColorStop(0, accentColor);
+  glow.addColorStop(0.55, 'rgba(15, 23, 42, 0)');
+  glow.addColorStop(1, '#090b10');
+  ctx.globalAlpha = 0.16;
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
 
   // Top editor titlebar
   ctx.fillStyle = '#121620';
@@ -127,16 +223,15 @@ function drawMonitorScreen(
   ctx.font = 'bold 17px monospace';
   ctx.fillText(snippet.filename, 90, 29);
 
-  ctx.fillStyle = snippet.accent;
+  ctx.fillStyle = accentColor;
   ctx.font = 'bold 14px sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(snippet.lang, w - 20, 28);
   ctx.textAlign = 'left';
 
-  // Typewriter character progress looping seamlessly
-  const totalChars = snippet.lines.reduce((acc, l) => acc + l.length + 1, 0);
-  const progress = (timeSec * 22) % (totalChars + 26);
-  let budget = Math.floor(progress);
+  // Synced typewriter character budget matching BasePerson eye/head scan telemetry!
+  const telemetry = evaluateTypingCodeCursor(timeSec, snippet.lineLengths);
+  let budget = telemetry.activeCharIndex;
 
   ctx.font = '18px monospace';
   let cursorX = 52;
@@ -146,7 +241,13 @@ function drawMonitorScreen(
     const line = snippet.lines[i];
     const y = 82 + i * 27;
 
-    ctx.fillStyle = '#475569';
+    // Active line gutter highlight synced to BasePerson gaze
+    if (i === telemetry.lineIdx) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.fillRect(8, y - 19, w - 16, 25);
+    }
+
+    ctx.fillStyle = i === telemetry.lineIdx ? accentColor : '#475569';
     ctx.fillText(String(i + 1).padStart(2, '0'), 14, y);
 
     if (budget <= 0) continue;
@@ -173,32 +274,42 @@ function drawMonitorScreen(
     }
   }
 
-  // Blinking terminal caret
+  // Blinking terminal caret tinted with universal theme accent
   if (Math.sin(timeSec * 6.5) > -0.15) {
-    ctx.fillStyle = snippet.accent;
+    ctx.fillStyle = accentColor;
     ctx.fillRect(cursorX, cursorY - 15, 9, 19);
   }
 
   // Subtle status footer on 3D monitor
   ctx.fillStyle = '#141925';
   ctx.fillRect(0, h - 30, w, 30);
-  ctx.fillStyle = snippet.accent;
+  ctx.fillStyle = accentColor;
   ctx.fillRect(14, h - 19, 8, 8);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '13px monospace';
   ctx.fillText('build: passing · qemu-x86_64 · BasePerson 54-bone rig', 30, h - 10);
 }
 
-export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DProps) {
+export default function DeskCoder3D({
+  theme,
+  animationsEnabled,
+  accentColor,
+}: DeskCoder3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [activeFile, setActiveFile] = useState<CodeFileTab>('libark');
-  const activeFileRef = useRef<CodeFileTab>(activeFile);
+  const activeFileRef = useRef<CodeFileTab>('libark');
   const themeRef = useRef<ThemeMode>(theme);
   const animRef = useRef<boolean>(animationsEnabled);
+  const accentColorRef = useRef<string>(accentColor);
 
   useEffect(() => {
-    activeFileRef.current = activeFile;
-  }, [activeFile]);
+    if (!animationsEnabled) return;
+    let idx = 0;
+    const timer = setInterval(() => {
+      idx = (idx + 1) % CODE_TABS_ORDER.length;
+      activeFileRef.current = CODE_TABS_ORDER[idx];
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [animationsEnabled]);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -207,6 +318,10 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
   useEffect(() => {
     animRef.current = animationsEnabled;
   }, [animationsEnabled]);
+
+  useEffect(() => {
+    accentColorRef.current = accentColor;
+  }, [accentColor]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -241,34 +356,33 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
 
     const scene = new THREE.Scene();
 
-    // Camera framed in clean 3/4 side-angle showing BasePerson typing at keyboard + flush monitor screen
-    const camera = new THREE.PerspectiveCamera(38, 1.4, 0.1, 30);
-    const baseCamPos = new THREE.Vector3(1.48, 1.32, 0.04);
-    const camTarget = new THREE.Vector3(0.0, 0.90, 0.45);
+    // Stationary wide-framed 3/4 view showing the ENTIRE desk, 4 legs, chair wheels/armrests, lamp, plant & BasePerson with zero edge clipping
+    const camera = new THREE.PerspectiveCamera(39, 1.4, 0.1, 30);
+    const baseCamPos = new THREE.Vector3(2.05, 1.56, -0.58);
+    const camTarget = new THREE.Vector3(0.0, 0.72, 0.36);
     camera.position.copy(baseCamPos);
     camera.lookAt(camTarget);
 
     // =====================================================================
-    // 1. HALFTONE + CEL STUDIO LIGHTING PALETTE (Synced to Shaders)
+    // 1. HALFTONE + CEL STUDIO LIGHTING PALETTE (Synced to Universal Theme)
     // =====================================================================
     const palette: HalftonePalette = {
       paperColor: new THREE.Color('#f5efe2'),
       fogColor: new THREE.Color('#0c0c0e'),
-      fogDensity: 0.045,
-      lightDir: new THREE.Vector3(0.55, 0.85, 0.35).normalize(),
-      keyColor: new THREE.Color('#fff4e2'),
+      fogDensity: 0.0,
+      lightDir: new THREE.Vector3(-0.55, 0.85, 0.45).normalize(),
+      keyColor: new THREE.Color('#f4f8ff'),
       fillColor: new THREE.Color('#5a6f94'),
-      pointPos: new THREE.Vector3(0, 1.06, 0.62),
-      pointColor: new THREE.Color('#ff6e3a'),
+      pointPos: new THREE.Vector3(-0.22, 1.12, 0.68),
+      pointColor: new THREE.Color(accentColorRef.current),
       pointIntensity: 1.75,
     };
 
-    // Soft studio ambient fill lights for any MeshBasic/MeshStandard accents
     const ambLight = new THREE.AmbientLight('#ffffff', 0.45);
     scene.add(ambLight);
 
     // =====================================================================
-    // 2. REAL 54-BONE BASEPERSON FROM ARKHandlesMusic/Characters (Smooth Cel + Ink Outline)
+    // 2. REAL 54-BONE BASEPERSON (Smooth Cel + Ink Outline, Green Crewneck)
     // =====================================================================
     const personRig = buildBasePersonGeometryRig({ slimmer: 0.25 });
     const hoodieDecal = createHoodieDecalTexture();
@@ -344,44 +458,58 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     scene.add(personGroup);
 
     // =====================================================================
-    // 3. HALFTONE & CEL-SHADED DESK, CHAIR, KEYBOARD, MOUSE, MUG & MONITOR
+    // 3. PROCEDURAL TEXTURES & HALFTONE WORKSTATION PROPS
     // =====================================================================
-    const floorMat = createHalftoneMaterial({
-      baseColor: '#1d1f26',
-      shadowColor: '#0e0f14',
-      style: 'paintedScan',
-      outlineStrength: 0.2,
-      inkContrast: 1.04,
-    });
+    const woodTex = createWoodGrainTexture();
+    const matTex = createDeskMatTexture();
+
+    const phoneCanvas = document.createElement('canvas');
+    phoneCanvas.width = 160;
+    phoneCanvas.height = 280;
+    const phoneCtx = phoneCanvas.getContext('2d');
+    if (phoneCtx) drawPhoneScreen(phoneCtx, 160, 280, accentColorRef.current);
+    const phoneTex = new THREE.CanvasTexture(phoneCanvas);
+    phoneTex.colorSpace = THREE.SRGBColorSpace;
+
     const woodMat = createHalftoneMaterial({
-      baseColor: '#565963',
+      baseColor: '#686b76',
       shadowColor: '#262830',
       style: 'comicPrint',
-      dotPitch: 8.5,
-      outlineStrength: 0.72,
+      dotPitch: 7.5,
+      outlineStrength: 0.78,
       inkContrast: 1.12,
+      map: woodTex,
+    });
+    const deskPadMat = createHalftoneMaterial({
+      baseColor: '#262b36',
+      shadowColor: '#0f1218',
+      style: 'comicPrint',
+      dotPitch: 7.0,
+      outlineStrength: 0.85,
+      inkContrast: 1.12,
+      map: matTex,
     });
     const frameMat = createHalftoneMaterial({
       baseColor: '#23262e',
       shadowColor: '#0d0e13',
       style: 'comicPrint',
-      dotPitch: 8.5,
-      outlineStrength: 0.85,
+      dotPitch: 7.5,
+      outlineStrength: 0.88,
       inkContrast: 1.14,
     });
     const chairMat = createHalftoneMaterial({
-      baseColor: '#252832',
-      shadowColor: '#0e1017',
+      baseColor: '#2f3442',
+      shadowColor: '#12151e',
       style: 'comicPrint',
-      dotPitch: 8.5,
-      outlineStrength: 0.82,
+      dotPitch: 7.5,
+      outlineStrength: 0.85,
       inkContrast: 1.12,
     });
     const keycapMat = createHalftoneMaterial({
       baseColor: '#f3f2ee',
       shadowColor: '#9899a3',
       style: 'comicPrint',
-      dotPitch: 7.5,
+      dotPitch: 6.5,
       outlineStrength: 0.75,
       inkContrast: 1.10,
     });
@@ -389,16 +517,16 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       baseColor: '#353844',
       shadowColor: '#161820',
       style: 'comicPrint',
-      dotPitch: 7.5,
+      dotPitch: 6.5,
       outlineStrength: 0.75,
       inkContrast: 1.10,
     });
     const accentMat = createHalftoneMaterial({
-      baseColor: '#ff5a26',
-      shadowColor: '#8d2508',
-      emissive: '#381004',
+      baseColor: accentColorRef.current,
+      shadowColor: '#102242',
+      emissive: '#061529',
       style: 'comicPrint',
-      dotPitch: 7.5,
+      dotPitch: 6.5,
       outlineStrength: 0.85,
       inkContrast: 1.12,
     });
@@ -408,16 +536,32 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       style: 'comicPrint',
       outlineStrength: 0.4,
     });
+    const potMat = createHalftoneMaterial({
+      baseColor: '#c96f49',
+      shadowColor: '#6d311a',
+      style: 'comicPrint',
+      dotPitch: 6.8,
+      outlineStrength: 0.78,
+    });
+    const leafMat = createHalftoneMaterial({
+      baseColor: '#2ca15b',
+      shadowColor: '#104926',
+      style: 'comicPrint',
+      dotPitch: 6.5,
+      outlineStrength: 0.82,
+    });
 
     const halftoneMaterials = [
-      floorMat,
       woodMat,
+      deskPadMat,
       frameMat,
       chairMat,
       keycapMat,
       modKeyMat,
       accentMat,
       coffeeMat,
+      potMat,
+      leafMat,
     ];
 
     const disposablesGeo: THREE.BufferGeometry[] = [];
@@ -426,30 +570,68 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       return g;
     };
 
-    // Ground floor plane
-    const floorGeo = trackGeo(new THREE.PlaneGeometry(10, 10));
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0;
-    scene.add(floor);
-
     const studioGroup = new THREE.Group();
 
-    // Ergonomic studio chair (seat top at y = 0.512 under seated pelvis y = 0.56)
-    const seatGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.065, 0.46));
+    // ----- ERGONOMIC CHAIR (Contoured Cushions, Padded Armrests/Handles, Adjustment Lever & 5-Star Casters grounded on y = 0) -----
+    const seatGeo = trackGeo(new THREE.BoxGeometry(0.49, 0.068, 0.46));
     const seatMesh = new THREE.Mesh(seatGeo, chairMat);
     seatMesh.position.set(0, 0.48, 0.04);
     studioGroup.add(seatMesh);
 
-    const backrestGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.52, 0.06));
+    const seatSideBolsterGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.045, 0.42));
+    for (const dir of [-1, 1]) {
+      const bolster = new THREE.Mesh(seatSideBolsterGeo, chairMat);
+      bolster.position.set(dir * 0.235, 0.505, 0.04);
+      bolster.rotation.z = -dir * 0.22;
+      studioGroup.add(bolster);
+    }
+
+    // Adjustment lever handle under right thigh
+    const leverStemGeo = trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 8));
+    const leverStem = new THREE.Mesh(leverStemGeo, frameMat);
+    leverStem.rotation.z = Math.PI / 2;
+    leverStem.position.set(-0.24, 0.435, 0.06);
+    studioGroup.add(leverStem);
+    const leverPaddleGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.014, 0.04));
+    const leverPaddle = new THREE.Mesh(leverPaddleGeo, frameMat);
+    leverPaddle.position.set(-0.31, 0.435, 0.06);
+    studioGroup.add(leverPaddle);
+
+    // Padded Chair Armrests / Handles flanking seat cleanly (x = ±0.285, arm top y = 0.655)
+    const armPostGeo = trackGeo(new THREE.BoxGeometry(0.032, 0.19, 0.042));
+    const armPadGeo = trackGeo(new THREE.BoxGeometry(0.068, 0.032, 0.25));
+    for (const dir of [-1, 1]) {
+      const post = new THREE.Mesh(armPostGeo, frameMat);
+      post.position.set(dir * 0.275, 0.565, 0.02);
+      studioGroup.add(post);
+
+      const pad = new THREE.Mesh(armPadGeo, chairMat);
+      pad.position.set(dir * 0.275, 0.665, 0.05);
+      studioGroup.add(pad);
+    }
+
+    // Contoured lumbar & upper backrest + subtle accent headrest emblem
+    const backrestGeo = trackGeo(new THREE.BoxGeometry(0.43, 0.54, 0.062));
     const backrestMesh = new THREE.Mesh(backrestGeo, chairMat);
-    backrestMesh.position.set(0, 0.80, -0.20);
+    backrestMesh.position.set(0, 0.81, -0.205);
     backrestMesh.rotation.x = -0.10;
     studioGroup.add(backrestMesh);
 
-    const spineStemGeo = trackGeo(new THREE.BoxGeometry(0.07, 0.28, 0.05));
+    const lumbarGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.14, 0.032));
+    const lumbar = new THREE.Mesh(lumbarGeo, chairMat);
+    lumbar.position.set(0, 0.67, -0.172);
+    lumbar.rotation.x = -0.08;
+    studioGroup.add(lumbar);
+
+    const headrestAccentGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.028, 0.068));
+    const headrestAccent = new THREE.Mesh(headrestAccentGeo, accentMat);
+    headrestAccent.position.set(0, 1.055, -0.228);
+    headrestAccent.rotation.x = -0.10;
+    studioGroup.add(headrestAccent);
+
+    const spineStemGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.29, 0.052));
     const spineStem = new THREE.Mesh(spineStemGeo, frameMat);
-    spineStem.position.set(0, 0.54, -0.17);
+    spineStem.position.set(0, 0.545, -0.175);
     studioGroup.add(spineStem);
 
     const gasLiftGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.036, 0.36, 12));
@@ -457,42 +639,70 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     gasLift.position.set(0, 0.27, 0.02);
     studioGroup.add(gasLift);
 
-    const baseDiscGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.26, 0.035, 16));
-    const baseDisc = new THREE.Mesh(baseDiscGeo, frameMat);
-    baseDisc.position.set(0, 0.03, 0.02);
-    studioGroup.add(baseDisc);
+    // 5-Star Chair Wheel Base + Caster Wheels resting flush on floor y = 0.000
+    const hubGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.045, 14));
+    const hub = new THREE.Mesh(hubGeo, frameMat);
+    hub.position.set(0, 0.085, 0.02);
+    studioGroup.add(hub);
 
-    // Desk tabletop tuned to y = 0.714 (top = 0.735, clean clearance above thighs & right below forearms)
-    const deskTopGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.042, 0.72));
+    const spokeGeo = trackGeo(new THREE.BoxGeometry(0.032, 0.024, 0.24));
+    const casterGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.026, 0.026, 12));
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2 + 0.3;
+      const spoke = new THREE.Mesh(spokeGeo, frameMat);
+      spoke.position.set(Math.sin(ang) * 0.13, 0.068, 0.02 + Math.cos(ang) * 0.13);
+      spoke.rotation.y = ang;
+      spoke.rotation.x = 0.11;
+      studioGroup.add(spoke);
+
+      const caster = new THREE.Mesh(casterGeo, frameMat);
+      caster.rotation.z = Math.PI / 2;
+      caster.rotation.y = ang;
+      caster.position.set(Math.sin(ang) * 0.245, 0.026, 0.02 + Math.cos(ang) * 0.245);
+      studioGroup.add(caster);
+    }
+
+    // ----- FULL DESK WITH WOOD GRAIN TEXTURE, STITCHED DESK MAT & STEEL LEGS -----
+    const deskTopGeo = trackGeo(new THREE.BoxGeometry(1.44, 0.044, 0.76));
     const deskTop = new THREE.Mesh(deskTopGeo, woodMat);
-    deskTop.position.set(0, 0.714, 0.65);
+    deskTop.position.set(0, 0.713, 0.66);
     studioGroup.add(deskTop);
 
-    // 4 steel desk legs grounded on y = 0
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.694, 10));
+    const deskPadGeo = trackGeo(new THREE.BoxGeometry(0.84, 0.004, 0.38));
+    const deskPad = new THREE.Mesh(deskPadGeo, deskPadMat);
+    deskPad.position.set(-0.04, 0.737, 0.495);
+    studioGroup.add(deskPad);
+
+    // 4 steel desk legs + rear structural cross-rail grounded cleanly on y = 0
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.023, 0.023, 0.692, 10));
     const legCoords: Array<[number, number]> = [
-      [-0.60, 0.34],
-      [0.60, 0.34],
-      [-0.60, 0.94],
-      [0.60, 0.94],
+      [-0.64, 0.34],
+      [0.64, 0.34],
+      [-0.64, 0.96],
+      [0.64, 0.96],
     ];
     for (const [lx, lz] of legCoords) {
       const leg = new THREE.Mesh(legGeo, frameMat);
-      leg.position.set(lx, 0.347, lz);
+      leg.position.set(lx, 0.346, lz);
       studioGroup.add(leg);
     }
+    const rearRailGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 1.28, 10));
+    const rearRail = new THREE.Mesh(rearRailGeo, frameMat);
+    rearRail.rotation.z = Math.PI / 2;
+    rearRail.position.set(0, 0.22, 0.96);
+    studioGroup.add(rearRail);
 
-    // Mechanical Keyboard centered directly under BasePerson's typing fingertips (x = 0, z = 0.465, top = 0.761)
+    // ----- MECHANICAL KEYBOARD (Top at y = 0.761 directly beneath fingertips!) -----
     const keyboardGroup = new THREE.Group();
-    keyboardGroup.position.set(0.0, 0.735, 0.465);
+    keyboardGroup.position.set(0.0, 0.739, 0.465);
 
-    const kbBodyGeo = trackGeo(new THREE.BoxGeometry(0.41, 0.015, 0.15));
+    const kbBodyGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.015, 0.155));
     const kbBody = new THREE.Mesh(kbBodyGeo, frameMat);
     kbBody.position.set(0, 0.0075, 0);
     keyboardGroup.add(kbBody);
 
-    const keyRowGeo = trackGeo(new THREE.BoxGeometry(0.35, 0.011, 0.021));
-    const keyRowZ = [-0.044, -0.015, 0.014, 0.043];
+    const keyRowGeo = trackGeo(new THREE.BoxGeometry(0.365, 0.011, 0.021));
+    const keyRowZ = [-0.045, -0.015, 0.015, 0.045];
     for (let r = 0; r < keyRowZ.length; r++) {
       const row = new THREE.Mesh(keyRowGeo, r === 0 ? modKeyMat : keycapMat);
       row.position.set(0.008, 0.0205, keyRowZ[r]);
@@ -500,18 +710,27 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     }
     const escKeyGeo = trackGeo(new THREE.BoxGeometry(0.024, 0.012, 0.021));
     const escKey = new THREE.Mesh(escKeyGeo, accentMat);
-    escKey.position.set(0.172, 0.021, -0.044);
+    escKey.position.set(0.178, 0.021, -0.045);
     keyboardGroup.add(escKey);
 
-    const spacebarGeo = trackGeo(new THREE.BoxGeometry(0.155, 0.011, 0.022));
+    const spacebarGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.011, 0.022));
     const spacebar = new THREE.Mesh(spacebarGeo, keycapMat);
-    spacebar.position.set(0, 0.0205, -0.044);
+    spacebar.position.set(0, 0.0205, -0.045);
     keyboardGroup.add(spacebar);
     studioGroup.add(keyboardGroup);
 
-    // Composite mouse right beside keyboard (flush on desk y = 0.735)
+    // Curved USB-C Keyboard Cable running cleanly back toward monitor base
+    const kbCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.04, 0.746, 0.545),
+      new THREE.Vector3(0.06, 0.743, 0.64),
+      new THREE.Vector3(0.02, 0.742, 0.76),
+    ]);
+    const kbCable = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(kbCableCurve, 14, 0.0042, 8, false)), frameMat);
+    studioGroup.add(kbCable);
+
+    // ----- SCULPTED MOUSE & CABLE -----
     const mouseGroup = new THREE.Group();
-    mouseGroup.position.set(-0.275, 0.735, 0.47);
+    mouseGroup.position.set(-0.295, 0.739, 0.47);
     const mouseBodyGeo = trackGeo(new THREE.BoxGeometry(0.064, 0.022, 0.104));
     const mouseBody = new THREE.Mesh(mouseBodyGeo, frameMat);
     mouseBody.position.set(0, 0.011, 0);
@@ -523,10 +742,38 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     mouseGroup.add(scrollWheel);
     studioGroup.add(mouseGroup);
 
-    // Composite studio mug with handle + dark coffee top flush on desk (y = 0.735)
+    const mouseCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.295, 0.744, 0.525),
+      new THREE.Vector3(-0.26, 0.742, 0.64),
+      new THREE.Vector3(-0.12, 0.742, 0.78),
+    ]);
+    const mouseCable = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(mouseCableCurve, 14, 0.0036, 8, false)),
+      frameMat,
+    );
+    studioGroup.add(mouseCable);
+
+    // ----- SMARTPHONE ON DESK BESIDE MOUSE -----
+    const phoneGroup = new THREE.Group();
+    phoneGroup.position.set(-0.44, 0.741, 0.475);
+    phoneGroup.rotation.y = 0.22;
+    const phoneCaseGeo = trackGeo(new THREE.BoxGeometry(0.072, 0.009, 0.142));
+    const phoneCase = new THREE.Mesh(phoneCaseGeo, frameMat);
+    phoneCase.position.set(0, 0.0045, 0);
+    phoneGroup.add(phoneCase);
+    const phoneScreenGeo = trackGeo(new THREE.PlaneGeometry(0.063, 0.130));
+    const phoneScreenMat = new THREE.MeshBasicMaterial({ map: phoneTex });
+    const phoneScreen = new THREE.Mesh(phoneScreenGeo, phoneScreenMat);
+    phoneScreen.rotation.x = -Math.PI / 2;
+    phoneScreen.rotation.z = Math.PI;
+    phoneScreen.position.set(0, 0.0096, 0);
+    phoneGroup.add(phoneScreen);
+    studioGroup.add(phoneGroup);
+
+    // ----- STUDIO COFFEE MUG (Synced to Universal Theme Color!) -----
     const mugGroup = new THREE.Group();
     mugGroup.name = 'easter-mug';
-    mugGroup.position.set(0.38, 0.735, 0.49);
+    mugGroup.position.set(0.45, 0.735, 0.46);
     const mugGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.034, 0.086, 16));
     const mugMesh = new THREE.Mesh(mugGeo, accentMat);
     mugMesh.position.set(0, 0.043, 0);
@@ -543,20 +790,104 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     mugGroup.add(coffeeTop);
     studioGroup.add(mugGroup);
 
-    // Monitor stand grounded flush on desk top (y = 0.735)
+    // ----- CORNER POTTED SUCCULENT PLANT (Back-Left Corner +0.56, 0.735, 0.80) -----
+    const plantGroup = new THREE.Group();
+    plantGroup.position.set(0.56, 0.735, 0.80);
+    const potGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.052, 0.115, 16));
+    const potMesh = new THREE.Mesh(potGeo, potMat);
+    potMesh.position.set(0, 0.0575, 0);
+    plantGroup.add(potMesh);
+    const soilGeo = trackGeo(new THREE.CircleGeometry(0.062, 14));
+    const soilMesh = new THREE.Mesh(soilGeo, coffeeMat);
+    soilMesh.rotation.x = -Math.PI / 2;
+    soilMesh.position.set(0, 0.114, 0);
+    plantGroup.add(soilMesh);
+    const leafGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.115, 8));
+    for (let li = 0; li < 6; li++) {
+      const a = (li / 6) * Math.PI * 2 + 0.2;
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.position.set(Math.cos(a) * 0.032, 0.145, Math.sin(a) * 0.032);
+      leaf.rotation.z = -Math.cos(a) * 0.56;
+      leaf.rotation.x = Math.sin(a) * 0.56;
+      plantGroup.add(leaf);
+    }
+    const centerLeaf = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.125, 8)), leafMat);
+    centerLeaf.position.set(0, 0.165, 0);
+    plantGroup.add(centerLeaf);
+    studioGroup.add(plantGroup);
+
+    // ----- ARTICULATED DESK LAMP (Back-Right Corner -0.56, 0.735, 0.84) -----
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(-0.56, 0.735, 0.84);
+    const lampBase = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.065, 0.072, 0.02, 16)),
+      frameMat,
+    );
+    lampBase.position.set(0, 0.01, 0);
+    lampGroup.add(lampBase);
+
+    const lampLowerArm = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.011, 0.013, 0.28, 10)),
+      frameMat,
+    );
+    lampLowerArm.position.set(0.02, 0.145, -0.02);
+    lampLowerArm.rotation.z = -0.18;
+    lampLowerArm.rotation.x = -0.15;
+    lampGroup.add(lampLowerArm);
+
+    const lampUpperArm = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.010, 0.011, 0.25, 10)),
+      frameMat,
+    );
+    lampUpperArm.position.set(0.11, 0.33, -0.10);
+    lampUpperArm.rotation.z = -0.78;
+    lampUpperArm.rotation.x = -0.45;
+    lampGroup.add(lampUpperArm);
+
+    const lampShade = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.065, 0.105, 16, 1, false)),
+      frameMat,
+    );
+    lampShade.position.set(0.20, 0.365, -0.18);
+    lampShade.rotation.z = -0.48;
+    lampShade.rotation.x = -0.35;
+    lampGroup.add(lampShade);
+
+    const lampGlowDisc = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.048, 0.052, 0.012, 14)),
+      accentMat,
+    );
+    lampGlowDisc.position.set(0.182, 0.328, -0.165);
+    lampGlowDisc.rotation.z = -0.48;
+    lampGlowDisc.rotation.x = -0.35;
+    lampGroup.add(lampGlowDisc);
+    studioGroup.add(lampGroup);
+
+    // ----- MONITOR STAND, CHASSIS & FLUSH DISPLAY + REAR POWER CABLE -----
     const standBaseGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.016, 0.18));
     const standBase = new THREE.Mesh(standBaseGeo, frameMat);
-    standBase.position.set(0, 0.743, 0.80);
+    standBase.position.set(0, 0.743, 0.82);
     studioGroup.add(standBase);
 
     const standNeckGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.34, 0.042));
     const standNeck = new THREE.Mesh(standNeckGeo, frameMat);
-    standNeck.position.set(0, 0.915, 0.82);
+    standNeck.position.set(0, 0.915, 0.84);
     studioGroup.add(standNeck);
 
-    // Monitor display locked cleanly inside a shared monitorGroup so screen never tilts away from bezel!
+    const dpCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.04, 1.02, 0.83),
+      new THREE.Vector3(-0.03, 0.84, 0.91),
+      new THREE.Vector3(-0.06, 0.72, 0.97),
+      new THREE.Vector3(-0.08, 0.45, 0.98),
+    ]);
+    const dpCable = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(dpCableCurve, 16, 0.0048, 8, false)),
+      frameMat,
+    );
+    studioGroup.add(dpCable);
+
     const monitorGroup = new THREE.Group();
-    monitorGroup.position.set(0, 1.09, 0.78);
+    monitorGroup.position.set(0, 1.09, 0.80);
     monitorGroup.rotation.x = 0.07;
 
     const monitorChassisGeo = trackGeo(new THREE.BoxGeometry(0.84, 0.49, 0.032));
@@ -579,7 +910,6 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     const screenPlaneGeo = trackGeo(new THREE.PlaneGeometry(0.79, 0.435));
     const screenPlaneMat = new THREE.MeshBasicMaterial({ map: screenTex });
     const screenPlane = new THREE.Mesh(screenPlaneGeo, screenPlaneMat);
-    // Seated flush inside the front (-Z facing user) of monitorChassis with local rotation.x = 0
     screenPlane.position.set(0, 0.008, -0.0175);
     screenPlane.rotation.y = Math.PI;
     monitorGroup.add(screenPlane);
@@ -587,27 +917,12 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     studioGroup.add(monitorGroup);
     scene.add(studioGroup);
 
-    // Hidden 3D Raycast Easter Eggs: clicking mug boosts typing cadence; clicking beanie makes BasePerson glance & nod!
+    // Hidden 3D Raycast Easter Eggs (Mug caffeine burst & Beanie glance — zero camera flyover)
     const raycaster = new THREE.Raycaster();
     const clickNdc = new THREE.Vector2();
     let caffeineBoostRemaining = 0;
     let headGlanceRemaining = 0;
 
-    // Pointer hover parallax inside the hero viewport
-    const pointerTarget = { x: 0, y: 0 };
-    const pointerCur = { x: 0, y: 0 };
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-      pointerTarget.x = THREE.MathUtils.clamp(nx, -1, 1);
-      pointerTarget.y = THREE.MathUtils.clamp(ny, -1, 1);
-    };
-    const onPointerLeave = () => {
-      pointerTarget.x = 0;
-      pointerTarget.y = 0;
-    };
     const onPointerDown = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -624,8 +939,6 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
         headGlanceRemaining = 2.0;
       }
     };
-    container.addEventListener('pointermove', onPointerMove, { passive: true });
-    container.addEventListener('pointerleave', onPointerLeave, { passive: true });
     container.addEventListener('pointerdown', onPointerDown);
 
     let cancelFrame: () => void = () => {};
@@ -633,6 +946,7 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     let tSec = 0;
     let lastNow = performance.now();
     let lastDrawScreenAt = -1;
+    let lastAccentDrawn = accentColorRef.current;
     let viewW = 640;
     let viewH = 420;
 
@@ -651,35 +965,47 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
         tSec += dt * tempoBoost;
       }
 
-      // Sync theme-aware Halftone + Cel Studio Lighting Palette matching page canvas
+      const activeAccent = accentColorRef.current;
       const isDark = themeRef.current === 'dark';
-      renderer.setClearColor(isDark ? 0x070708 : 0xffffff, 1);
+      renderer.setClearColor(0x000000, 0);
+
+      // Keep stationary camera locked at baseCamPos
+      camera.position.copy(baseCamPos);
+      camera.lookAt(camTarget);
+
+      // Sync accent material & desk lighting to picked universal color
+      accentMat.uniforms.uBaseColor.value.set(activeAccent);
+      palette.pointColor.set(activeAccent);
 
       if (isDark) {
-        palette.fogColor.set('#070708');
-        palette.fogDensity = 0.052;
-        palette.paperColor.set('#f5efe2');
-        palette.keyColor.set('#fff3e0');
-        palette.fillColor.set('#566c96');
-        palette.pointColor.set('#ff6b38');
+        palette.fogColor.set('#07080B');
+        palette.fogDensity = 0.0;
+        palette.paperColor.set('#f5f7fc');
+        palette.keyColor.set('#f4f8ff');
+        palette.fillColor.set('#647da8');
         palette.pointIntensity =
-          (caffeineBoostRemaining > 0 ? 2.45 : 1.8) + Math.sin(tSec * 4.5) * 0.15;
-        floorMat.uniforms.uBaseColor.value.set('#14151b');
-        floorMat.uniforms.uShadowColor.value.set('#070708');
-        woodMat.uniforms.uBaseColor.value.set('#5b5e6b');
-        woodMat.uniforms.uShadowColor.value.set('#22242d');
+          (caffeineBoostRemaining > 0 ? 2.45 : 1.85) + Math.sin(tSec * 4.5) * 0.15;
+        woodMat.uniforms.uBaseColor.value.set('#686d7e');
+        woodMat.uniforms.uShadowColor.value.set('#1f232e');
+        chairMat.uniforms.uBaseColor.value.set('#353947');
+        chairMat.uniforms.uShadowColor.value.set('#13161f');
       } else {
-        palette.fogColor.set('#ffffff');
-        palette.fogDensity = 0.068;
+        palette.fogColor.set('#fbfbf9');
+        palette.fogDensity = 0.0;
         palette.paperColor.set('#ffffff');
         palette.keyColor.set('#ffffff');
         palette.fillColor.set('#cbd5e1');
-        palette.pointColor.set('#ff6e3a');
-        palette.pointIntensity = caffeineBoostRemaining > 0 ? 1.05 : 0.42;
-        floorMat.uniforms.uBaseColor.value.set('#f8f9fa');
-        floorMat.uniforms.uShadowColor.value.set('#e4e6ec');
-        woodMat.uniforms.uBaseColor.value.set('#d8dade');
-        woodMat.uniforms.uShadowColor.value.set('#a3a7b2');
+        palette.pointIntensity = caffeineBoostRemaining > 0 ? 1.1 : 0.52;
+        woodMat.uniforms.uBaseColor.value.set('#dbd9d2');
+        woodMat.uniforms.uShadowColor.value.set('#969ba8');
+        chairMat.uniforms.uBaseColor.value.set('#3b404e');
+        chairMat.uniforms.uShadowColor.value.set('#161822');
+      }
+
+      if (activeAccent !== lastAccentDrawn && phoneCtx) {
+        drawPhoneScreen(phoneCtx, 160, 280, activeAccent);
+        phoneTex.needsUpdate = true;
+        lastAccentDrawn = activeAccent;
       }
 
       for (const hMat of halftoneMaterials) {
@@ -691,7 +1017,7 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       outlineMat.uniforms.uFogColor.value.copy(palette.fogColor);
       outlineMat.uniforms.uFogDensity.value = palette.fogDensity;
 
-      // Evaluate deterministic 54-bone typing pose on BasePerson
+      // Evaluate deterministic 54-bone typing pose synced to live monitor code cursor
       const poseState = evaluateBasePersonPose(tSec, 'typing', { slimmer: 0.25 });
       if (headGlanceRemaining > 0) {
         const glanceEnv = Math.sin((headGlanceRemaining / 2.0) * Math.PI);
@@ -701,28 +1027,19 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       }
       applyGeometryPose(personRig, poseState);
 
-      // Update live monitor code canvas (~15fps when animating)
-      if (screenCtx && (now - lastDrawScreenAt > 65 || !anim)) {
+      // Update live monitor code canvas (~15fps or immediate theme color change)
+      if (screenCtx && (now - lastDrawScreenAt > 65 || !anim || activeAccent !== lastAccentDrawn)) {
         drawMonitorScreen(
           screenCtx,
           screenCanvas.width,
           screenCanvas.height,
           activeFileRef.current,
           tSec,
+          activeAccent,
         );
         screenTex.needsUpdate = true;
         lastDrawScreenAt = now;
       }
-
-      // Smooth pointer parallax around BasePerson & monitor
-      pointerCur.x += (pointerTarget.x - pointerCur.x) * Math.min(1, dt * 6);
-      pointerCur.y += (pointerTarget.y - pointerCur.y) * Math.min(1, dt * 6);
-      camera.position.set(
-        baseCamPos.x + pointerCur.x * 0.16,
-        baseCamPos.y - pointerCur.y * 0.08,
-        baseCamPos.z,
-      );
-      camera.lookAt(camTarget);
 
       renderer.render(scene, camera);
     };
@@ -732,10 +1049,13 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       if (rect.width < 4 || rect.height < 4) return;
       viewW = Math.floor(rect.width);
       viewH = Math.floor(rect.height);
+      const targetDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(targetDpr);
       const aspect = rect.width / rect.height;
       renderer.setSize(viewW, viewH, false);
       camera.aspect = aspect;
-      camera.fov = aspect < 1.3 ? 44 : 38;
+      // Wider responsive FOV ensures full desk width + chair casters + lamp never clip on narrower splits
+      camera.fov = aspect < 1.25 ? 45 : aspect < 1.45 ? 40 : 37;
       camera.updateProjectionMatrix();
       if (shouldDraw) {
         drawFrame();
@@ -757,11 +1077,12 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       disposed = true;
       cancelFrame();
       ro.disconnect();
-      container.removeEventListener('pointermove', onPointerMove);
-      container.removeEventListener('pointerleave', onPointerLeave);
       container.removeEventListener('pointerdown', onPointerDown);
 
       hoodieDecal.dispose();
+      woodTex.dispose();
+      matTex.dispose();
+      phoneTex.dispose();
       screenTex.dispose();
       outlineMat.dispose();
       Object.values(mats).forEach((m) => m.dispose());
@@ -769,6 +1090,7 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
       disposablesGeo.forEach((g) => g.dispose());
       halftoneMaterials.forEach((m) => m.dispose());
       screenPlaneMat.dispose();
+      phoneScreenMat.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);
@@ -778,47 +1100,11 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
 
   return (
     <div className="relative flex flex-col">
-      {/* Floating workspace switcher hovering above the 3D scene & halftone floor */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-2.5">
-        <div className="flex items-center gap-2 rounded-full bg-white/88 dark:bg-[#101012]/90 px-3 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 float-pill">
-          <span className="font-mono">BasePerson 3D · Typing Rig</span>
-        </div>
-
-        <div
-          className="flex items-center gap-0.5 rounded-full bg-white/88 dark:bg-[#101012]/90 p-0.5 float-pill"
-          role="tablist"
-          aria-label="Active workspace file"
-        >
-          {(['libark', 'characters', 'fetchit'] as const).map((tab) => {
-            const active = activeFile === tab;
-            return (
-              <GlidingTabPill
-                key={tab}
-                role="tab"
-                ariaSelected={active}
-                active={active}
-                layoutId="desk-code-tab-pill"
-                animationsEnabled={animationsEnabled}
-                onClick={() => setActiveFile(tab)}
-                pillClassName="bg-[#C8370E] dark:bg-[#FF5A26] shadow-xs"
-                className={`px-2.5 py-1 font-mono text-[11px] ${
-                  active
-                    ? 'text-white dark:text-zinc-950 font-semibold'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
-                }`}
-              >
-                {tab}
-              </GlidingTabPill>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Real 3D Three.js viewport with alphaBlur edge feathering over halftone */}
+      {/* Transparent 3D Comic Cel & Halftone viewport letting background waves & cursor dots flow behind BasePerson */}
       <div
         ref={containerRef}
-        aria-label="Interactive 3D illustration of 54-bone BasePerson typing code at a studio desk"
-        className="alpha-blur-viewport h-[320px] sm:h-[375px] w-full bg-[#ffffff]/80 dark:bg-[#070708]/80"
+        aria-label="Interactive 3D illustration of 54-bone BasePerson typing code at a studio workstation"
+        className="h-[clamp(340px,56vh,620px)] w-full bg-transparent"
       />
     </div>
   );

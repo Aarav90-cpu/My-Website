@@ -56,6 +56,16 @@ const SMOOTH_CEL_FRAGMENT = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec2 vUv;
 
+  float comicHalftone(vec2 fragCoord, float pitch, float density) {
+    float c = 0.70710678;
+    float s = 0.70710678;
+    vec2 p = (mat2(c, -s, s, c) * fragCoord) / pitch;
+    float dist = length(fract(p) - 0.5);
+    float radius = sqrt(clamp(density, 0.0, 1.0)) * 0.46;
+    float aa = max(0.04, 1.15 / pitch);
+    return 1.0 - smoothstep(radius - aa, radius + aa, dist);
+  }
+
   void main() {
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
@@ -70,40 +80,47 @@ const SMOOTH_CEL_FRAGMENT = /* glsl */ `
 
     float lightVal = clamp(ndl * 0.88 + pTerm, 0.0, 1.0);
 
-    // Buttery smooth antialiased 3-band cel ramp (zero dots, zero internal seam artifacts!)
-    float bandMid = smoothstep(0.32, 0.44, lightVal);
-    float bandHi = smoothstep(0.68, 0.80, lightVal);
+    // Hard comic 3-band cel ramp
+    float bandMid = smoothstep(0.36, 0.40, lightVal);
+    float bandHi = smoothstep(0.70, 0.74, lightVal);
 
-    vec3 shadowTone = mix(uShadowColor, uBaseColor * 0.56, 0.35);
-    vec3 midTone = uBaseColor * mix(vec3(0.92), uKeyColor, 0.45);
-    vec3 hiTone = mix(midTone * 1.12, uHighlightColor, 0.38);
+    vec3 shadowTone = mix(uShadowColor, uBaseColor * 0.52, 0.30);
+    vec3 midTone = uBaseColor * mix(vec3(0.94), uKeyColor, 0.42);
+    vec3 hiTone = mix(midTone * 1.14, uHighlightColor, 0.42);
 
     vec3 col = mix(shadowTone, midTone, bandMid);
     col = mix(col, hiTone, bandHi);
 
+    // Graded Ben-Day comic halftone dots ONLY in shadow / terminator area (zero dots on lit faces)
+    float shadowMask = 1.0 - smoothstep(0.20, 0.58, lightVal);
+    if (shadowMask > 0.03) {
+      float dot = comicHalftone(gl_FragCoord.xy, 6.8, shadowMask * 0.78);
+      vec3 inkDot = mix(vec3(0.04, 0.05, 0.10), uShadowColor * 0.42, 0.45);
+      col = mix(col, inkDot, dot * shadowMask * 0.62);
+    }
+
     // Gentle hemisphere sky/ground bounce for smooth sculptural volume
     float hemi = N.y * 0.5 + 0.5;
-    col += uBaseColor * mix(uShadowColor * 0.25, uFillColor * 0.22, hemi) * 0.42;
+    col += uBaseColor * mix(uShadowColor * 0.20, uFillColor * 0.18, hemi) * 0.32;
 
-    // Soft grazing highlight rim on the lit side
+    // Crisp rim highlight on lit edge
     float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
-    float litSide = smoothstep(0.25, 0.75, ndl);
+    float litSide = smoothstep(0.28, 0.75, ndl);
     col += uRimColor * fresnel * litSide * uRimStrength;
 
-    // Screen-printed shirt graphic decal (e.g. real 3D winking Ember screenshot!)
+    // Screen-printed shirt graphic decal
     if (uHasDecal > 0.5 && vUv.x >= 0.0 && vUv.x <= 1.0 && vUv.y >= 0.0 && vUv.y <= 1.0) {
       vec4 decal = texture2D(uDecalMap, vUv);
       if (decal.a > 0.02) {
-        // Gentle fabric cel lighting modulation so print sits organically on the hoodie cloth
         float fabricLight = mix(0.82, 1.05, bandMid * 0.72 + bandHi * 0.28);
         col = mix(col, decal.rgb * fabricLight, clamp(decal.a, 0.0, 1.0));
       }
     }
 
-    // Smooth atmospheric depth fog
+    // Keep transparent scene crisp without fog wash
     float camDist = length(cameraPosition - vWorldPos);
     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 1.65));
-    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.65));
 
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }

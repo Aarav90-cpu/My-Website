@@ -14,12 +14,9 @@ export type RemotionAnimPreset =
   | 'characters'
   | 'aphysics'
   | 'aworld'
-  | 'musicskills'
   | 'fetchit'
   | 'expressive'
-  | 'bootloader'
-  | 'profile'
-  | 'songs';
+  | 'profile';
 
 export interface ArkSubsystem {
   name: string;
@@ -38,11 +35,15 @@ export interface CategoryMeta {
   borderClass: string;
 }
 
+/**
+ * Okabe-Ito Colorblind-Safe Electric Cobalt accent paired with 90% monochrome B&W.
+ * Distinct across Protanopia, Deuteranopia, Tritanopia, and full-color vision.
+ */
 export const ACCENT_COLOR = {
-  name: 'Signal Vermilion',
-  rationale: 'Creative craft & systems-level velocity against stark monochrome',
-  lightHex: '#C8370E',
-  darkHex: '#FF5A26',
+  name: 'Cobalt Pulse',
+  rationale: 'Colorblind-safe high-contrast cobalt cue against 90% monochrome ink & paper',
+  lightHex: '#0062D1',
+  darkHex: '#4DA3FF',
 } as const;
 
 export const CATEGORY_COLOR_MAP: Record<Exclude<ProjectCategory, 'all'>, CategoryMeta> = {
@@ -52,8 +53,8 @@ export const CATEGORY_COLOR_MAP: Record<Exclude<ProjectCategory, 'all'>, Categor
     shortLabel: 'Systems',
     lightHex: ACCENT_COLOR.lightHex,
     darkHex: ACCENT_COLOR.darkHex,
-    textClass: 'text-[#C8370E] dark:text-[#FF5A26]',
-    dotClass: 'bg-[#C8370E] dark:bg-[#FF5A26]',
+    textClass: 'text-[#0062D1] dark:text-[#4DA3FF]',
+    dotClass: 'bg-[#0062D1] dark:bg-[#4DA3FF]',
     bgSoftClass: 'bg-zinc-950/5 dark:bg-white/8',
     borderClass: 'border-zinc-900/20 dark:border-white/20',
   },
@@ -63,19 +64,19 @@ export const CATEGORY_COLOR_MAP: Record<Exclude<ProjectCategory, 'all'>, Categor
     shortLabel: 'Motion',
     lightHex: ACCENT_COLOR.lightHex,
     darkHex: ACCENT_COLOR.darkHex,
-    textClass: 'text-[#C8370E] dark:text-[#FF5A26]',
-    dotClass: 'bg-[#C8370E] dark:bg-[#FF5A26]',
+    textClass: 'text-[#0062D1] dark:text-[#4DA3FF]',
+    dotClass: 'bg-[#0062D1] dark:bg-[#4DA3FF]',
     bgSoftClass: 'bg-zinc-950/5 dark:bg-white/8',
     borderClass: 'border-zinc-900/20 dark:border-white/20',
   },
   tooling: {
     id: 'tooling',
-    label: 'Tools & Audio',
+    label: 'Tools & Docs',
     shortLabel: 'Tooling',
     lightHex: ACCENT_COLOR.lightHex,
     darkHex: ACCENT_COLOR.darkHex,
-    textClass: 'text-[#C8370E] dark:text-[#FF5A26]',
-    dotClass: 'bg-[#C8370E] dark:bg-[#FF5A26]',
+    textClass: 'text-[#0062D1] dark:text-[#4DA3FF]',
+    dotClass: 'bg-[#0062D1] dark:bg-[#4DA3FF]',
     bgSoftClass: 'bg-zinc-950/5 dark:bg-white/8',
     borderClass: 'border-zinc-900/20 dark:border-white/20',
   },
@@ -114,7 +115,7 @@ export const HERO_INTERACTIVE_KEYWORDS: Record<string, HeroKeywordSpec> = {
     word: 'open-source',
     category: 'tooling',
     summary:
-      'fetchIt docs crawler, MusicSkills MIDI toolkit, My-Songs archive, and archived Android/bootloader guides.',
+      'fetchIt docs crawler, ARKHandlesIt YouTube animations, and Expressive-Glass UI tooling.',
     targetFieldMode: 'grid',
     targetView: 'about',
   },
@@ -160,18 +161,18 @@ export const DEVELOPER_PROFILE = {
   aurHandle: 'Arphd4',
   age: 13,
   role: 'Indie Developer, OS Tinkerer & Animator',
-  location: 'Kalyan (West), Maharashtra, India · Age 13',
+  location: 'Kalyan (West), Maharashtra, India',
   timezone: 'IST · UTC+5:30',
   email: 'aarav.kharade1234@gmail.com',
   githubUrl: 'https://github.com/Aarav90-cpu',
+  youtubeHandle: 'ARKHandlesIt (@HandleITP)',
+  youtubeUrl: 'https://www.youtube.com/@HandleITP',
+  youtubeAvatarUrl:
+    'https://yt3.googleusercontent.com/2N_IlsfXnh82Jx8VPhCarxpuaalw_rJapWRPOCDD2_77jFYvRINtNsQXqHc1Klyf4iUBFF38gEw=s900-c-k-c0x00ffffff-no-rj',
   instagramHandle: '@aarav.kharade',
   instagramUrl: 'https://www.instagram.com/aarav.kharade/',
-  bio: '13-year-old developer & creator from Kalyan, India building ARK-OS in Swift on Linux, Remotion character worlds, and open-source tools — just because I can.',
-  metrics: [
-    { label: 'Creator & Age', value: '13 y/o' },
-    { label: 'GitHub Orgs', value: '3 Active' },
-    { label: 'Primary Licenses', value: 'Apache · MIT' },
-  ],
+  bio: 'Indie developer & creator from Kalyan, India building ARK-OS in Swift on Linux, Remotion character worlds, and open-source tools — just because I can.',
+  metrics: [] as Array<{ label: string; value: string }>,
 };
 
 export const ARK_OS_SUBSYSTEMS: ArkSubsystem[] = [
@@ -321,54 +322,6 @@ export const INITIAL_PROJECTS: ProjectItem[] = [
     demoSnippet: `$ python fetchit.py https://docs.example.dev --format=md --save-images\n  Exported 42 clean Markdown pages`,
   },
   {
-    id: 'musicskills',
-    repo: 'Aarav90-cpu/MusicSkills',
-    title: 'MusicSkills',
-    tagline: 'Code-driven music creation toolkit powered by Python mido with DAW & player roadmap',
-    description:
-      'A code-first musical creation repository pairing Python’s mido MIDI synthesis with TypeScript tooling, expanding toward a custom browser/desktop DAW and music player.',
-    category: 'tooling',
-    status: 'Active',
-    license: 'Open Source',
-    language: 'TypeScript · Python (mido)',
-    stars: 1,
-    forks: 0,
-    year: '2026',
-    featured: false,
-    animPreset: 'musicskills',
-    architectureHighlights: [
-      'Uses Python mido library to compose and sequence MIDI tracks programmatically',
-      'Active roadmap toward custom DAW controls and standalone music player',
-    ],
-    stack: ['TypeScript', 'Python', 'mido', 'MIDI'],
-    githubUrl: 'https://github.com/Aarav90-cpu/MusicSkills',
-    demoSnippet: `track.append(Message('note_on', note=64, velocity=84, time=240))\nmid.save('synth_sketch.mid')`,
-  },
-  {
-    id: 'my-songs',
-    repo: 'Aarav90-cpu/My-Songs',
-    title: 'My-Songs',
-    tagline: 'Backup archive of original synth-pop tracks & playlists tied to ARKHandlesMusic',
-    description:
-      'Active personal music repository storing backups of original compositions and curated playlists connected to Aarav’s ARKHandlesMusic creative work.',
-    category: 'tooling',
-    status: 'Active',
-    license: 'Personal Archive',
-    language: 'Audio Archive',
-    stars: 1,
-    forks: 0,
-    year: '2026',
-    featured: false,
-    animPreset: 'songs',
-    architectureHighlights: [
-      'Stores original song backups and favorite playlists connected to ARKHandlesMusic',
-      'Pairs with @HandleITP YouTube animated music releases',
-    ],
-    stack: ['Audio', 'Synth-Pop', 'ARKHandlesMusic'],
-    githubUrl: 'https://github.com/Aarav90-cpu/My-Songs',
-    demoSnippet: `# Tracks backed up for ARKHandlesMusic:\n# - Worst Case Scenario\n# - I will Never Leave You On Read`,
-  },
-  {
     id: 'expressive-glass',
     repo: 'Aarav90-cpu/Expressive-Glass',
     title: 'Expressive-Glass',
@@ -392,56 +345,15 @@ export const INITIAL_PROJECTS: ProjectItem[] = [
     githubUrl: 'https://github.com/Aarav90-cpu/Expressive-Glass',
     demoSnippet: `ExpressiveGlassCard(spring = MotionScheme.Expressive) {\n  Text("Material 3 × Liquid Glass")\n}`,
   },
-  {
-    id: 'oneplus7-bootloader',
-    repo: 'Aarav90-cpu/Oneplus-7---Unlocking-the-Bootloader',
-    title: 'OnePlus 7 Bootloader Guide',
-    tagline: 'Clear guide & companion files for unlocking the OnePlus 7 bootloader',
-    description:
-      'Archived reference repository containing step-by-step instructions and helper files to make unlocking a OnePlus 7 bootloader straightforward and approachable.',
-    category: 'tooling',
-    status: 'Archived',
-    license: 'Open Source',
-    language: 'Docs · Fastboot',
-    stars: 3,
-    forks: 0,
-    year: '2026',
-    featured: false,
-    animPreset: 'bootloader',
-    architectureHighlights: [
-      'Step-by-step fastboot sequence with companion files bundled in repo',
-      'Completed and archived as read-only reference documentation',
-    ],
-    stack: ['Fastboot', 'ADB', 'Markdown'],
-    githubUrl: 'https://github.com/Aarav90-cpu/Oneplus-7---Unlocking-the-Bootloader',
-    demoSnippet: `$ adb reboot bootloader\n$ fastboot oem unlock`,
-  },
 ];
 
-export const INITIAL_CREATIVE_RELEASES: CreativeRelease[] = [
-  {
-    id: 'video-worst-case-scenario',
-    title: 'Worst Case Scenario',
-    format: 'Original Music Video',
-    platform: 'YouTube (@HandleITP)',
-    note: 'Official animated music video pairing synth-pop songwriting with custom Remotion / Three.js visuals.',
-    url: 'https://www.youtube.com/watch?v=Mg-3vINYYLA',
-  },
-  {
-    id: 'song-never-leave-on-read',
-    title: 'I will Never Leave You On Read',
-    format: 'Original Synth-Pop Song',
-    platform: 'YouTube (@HandleITP)',
-    note: 'Original emotional synth-pop track published under ARKHandlesMusic on YouTube.',
-    url: 'https://www.youtube.com/watch?v=vXw81amXvrs',
-  },
-];
+export const INITIAL_CREATIVE_RELEASES: CreativeRelease[] = [];
 
 export const SOCIAL_DIRECTORY = [
   {
     platform: 'GitHub (Main)',
     handle: 'Aarav90-cpu',
-    detail: 'fetchIt, MusicSkills, aPhysics, aWorld & archived repos',
+    detail: 'fetchIt, aPhysics, aWorld & Expressive-Glass',
     url: 'https://github.com/Aarav90-cpu',
   },
   {
@@ -493,9 +405,9 @@ export const ENGINEERING_PILLARS = [
   },
   {
     index: '03.',
-    title: 'Developer Tools & Synth-Pop Audio',
+    title: 'Developer Tools & Synth-Pop Visuals',
     category: 'tooling' as const,
     summary:
-      'Shipping fetchIt doc crawlers, MusicSkills MIDI composition tools, and animated synth-pop releases on @HandleITP.',
+      'Shipping fetchIt doc crawlers alongside original synth-pop tracks and Remotion animations on @HandleITP.',
   },
 ];

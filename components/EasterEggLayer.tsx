@@ -93,11 +93,11 @@ export default function EasterEggLayer({
             animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={animationsEnabled ? { opacity: 0, y: 8, scale: 0.96, filter: 'blur(8px)' } : { opacity: 0 }}
             transition={{ duration: animationsEnabled ? 0.3 : 0, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl sm:rounded-full bg-white/95 dark:bg-[#101012]/95 px-4 py-2 text-center shadow-[0_16px_40px_-10px_rgba(0,0,0,0.3)] dark:shadow-[0_18px_46px_-10px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,90,38,0.28)]"
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl sm:rounded-full bg-white/95 dark:bg-[#101218]/95 px-4 py-2 text-center float-pill"
           >
             <span className="inline-flex items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#C8370E] dark:bg-[#FF5A26]" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-semibold text-[#C8370E] dark:text-[#FF5A26]">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#0062D1] dark:bg-[#4DA3FF]" aria-hidden="true" />
+              <span className="font-mono text-[11px] font-semibold text-[#0062D1] dark:text-[#4DA3FF]">
                 {info.tag}
               </span>
             </span>

@@ -281,8 +281,72 @@ export function phoneScreenFlicker(tSec: number): number {
   return Math.max(0.58, Math.min(1.22, pulse));
 }
 
+export interface TypingCursorTelemetry {
+  lineIdx: number;
+  lineCount: number;
+  colNorm: number; // 0 (left margin) .. 1 (right edge of screen)
+  rowNorm: number; // 0 (top line) .. 1 (bottom line)
+  activeCharIndex: number;
+  typingBurst: number; // 0..1 active keystroke cadence vs pause between snippets
+  carriageReturn: number; // 0..1 anticipation dip/sweep at line wrap
+  scanYaw: number;
+  scanPitch: number;
+}
+
+const DEFAULT_TYPING_LINE_LENGTHS = [12, 0, 20, 22, 32, 34, 48, 5, 1, 0];
+
 /**
- * Calm wandering attention gaze target (head turns first; torso/shoulders follow ~0.28s behind!).
+ * Computes exact typewriter cursor coordinates across a multi-line code snippet so
+ * BasePerson's neck, head, eyes, and typing burst cadence synchronize to the live monitor.
+ */
+export function evaluateTypingCodeCursor(
+  tSec: number,
+  lineLengths: readonly number[] = DEFAULT_TYPING_LINE_LENGTHS,
+): TypingCursorTelemetry {
+  const safeLengths = lineLengths.length > 0 ? lineLengths : DEFAULT_TYPING_LINE_LENGTHS;
+  const totalChars = safeLengths.reduce((acc, len) => acc + len + 1, 0);
+  const loopChars = totalChars + 26;
+  const rawProgress = ((tSec * 22) % loopChars + loopChars) % loopChars;
+  const activeCharIndex = Math.min(totalChars, Math.floor(rawProgress));
+  const typingBurst = rawProgress < totalChars ? 1 : 0;
+
+  let remaining = activeCharIndex;
+  let lineIdx = 0;
+  let colChars = 0;
+  for (let i = 0; i < safeLengths.length; i++) {
+    const lineStep = safeLengths[i] + 1;
+    if (remaining <= safeLengths[i] || i === safeLengths.length - 1) {
+      lineIdx = i;
+      colChars = Math.max(0, Math.min(safeLengths[i], remaining));
+      break;
+    }
+    remaining -= lineStep;
+  }
+
+  const lineLen = Math.max(12, safeLengths[lineIdx] || 12);
+  const colNorm = clamp01(colChars / Math.max(28, lineLen));
+  const rowNorm = safeLengths.length > 1 ? lineIdx / (safeLengths.length - 1) : 0;
+  const carriageReturn = colChars < 2 && lineIdx > 0 ? 1 - colChars * 0.5 : 0;
+
+  // Monitor faces -Z toward BasePerson: screen left (colNorm=0) is +X (positive head Y yaw); screen right is -X.
+  const scanYaw = (0.45 - colNorm) * 0.30;
+  const scanPitch = -0.05 + rowNorm * 0.14 + carriageReturn * 0.032;
+
+  return {
+    lineIdx,
+    lineCount: safeLengths.length,
+    colNorm,
+    rowNorm,
+    activeCharIndex,
+    typingBurst,
+    carriageReturn,
+    scanYaw,
+    scanPitch,
+  };
+}
+
+/**
+ * Calm wandering attention gaze target (head turns first; shoulders follow ~0.28s behind!).
  */
 function attentionGazeAt(tSec: number): { yaw: number; pitch: number } {
   const yaw =
@@ -397,31 +461,52 @@ export function evaluateBasePersonPose(
     addRot(bones, "forearmR", -0.78, 0, 0.16);
     addRot(bones, "forearmTwistR", 0, 0.45, 0);
   } else if (pose === "typing") {
-    rootOffset = [0, -0.34 + breath * 0.006, 0];
-    const typePulseL = Math.sin(tSec * 9.5) * 0.025;
-    const typePulseR = Math.cos(tSec * 10.4) * 0.025;
-    // Slight lean forward looking cleanly at the monitor center
-    addRot(bones, "spineLower", 0.06, 0, 0);
-    addRot(bones, "spineMid", 0.07, 0, 0);
-    addRot(bones, "spineUpper", 0.06, 0, 0);
-    addRot(bones, "neck", 0.06, 0, 0);
-    addRot(bones, "head", 0.08, 0, 0);
-    // Seated thighs & knees cleanly below desk underside
+    const gazeTrack = evaluateTypingCodeCursor(tSec);
+    const gazeDelayedTrack = evaluateTypingCodeCursor(Math.max(0, tSec - 0.18));
+    const cadence = gazeTrack.typingBurst > 0.5 ? 1.0 : 0.22;
+    const microArcL = Math.sin(tSec * 7.8) * 0.012 * cadence;
+    const microArcR = Math.cos(tSec * 8.4 + 0.6) * 0.012 * cadence;
+    const wristArcL = Math.cos(tSec * 7.8) * 0.016 * cadence;
+    const wristArcR = Math.sin(tSec * 8.4 + 0.6) * 0.016 * cadence;
+
+    rootOffset = [0, -0.34 + breath * 0.004, 0];
+    // Anticipation & overlapping torso follow-through behind line-by-line eye scan
+    addRot(bones, "spineLower", 0.06, gazeDelayedTrack.scanYaw * 0.14, 0);
+    addRot(bones, "spineMid", 0.075, gazeDelayedTrack.scanYaw * 0.20, 0);
+    addRot(bones, "spineUpper", 0.07, gazeDelayedTrack.scanYaw * 0.26, 0);
+    // Neck & head trace lines of code left-to-right with carriage-return anticipation arc
+    addRot(bones, "neck", 0.05 + gazeTrack.scanPitch * 0.45, gazeTrack.scanYaw * 0.48, 0);
+    addRot(
+      bones,
+      "head",
+      0.06 + gazeTrack.scanPitch * 0.60 - gazeTrack.carriageReturn * 0.032,
+      gazeTrack.scanYaw * 0.62,
+      -gazeTrack.scanYaw * 0.18,
+    );
+
+    // Seated thighs & knees cleanly under desk; subtle live typing rhythm tap on left foot
+    const footTap = Math.max(0, Math.sin(tSec * 4.2)) * 0.045 * cadence;
     addRot(bones, "thighL", -1.48, 0.06, 0.04);
     addRot(bones, "shinL", 1.48, 0, 0);
+    addRot(bones, "footL", -footTap, 0.04, 0);
+    addRot(bones, "toesL", footTap * 0.65, 0, 0);
     addRot(bones, "thighR", -1.48, -0.06, -0.04);
     addRot(bones, "shinR", 1.48, 0, 0);
-    // Clavicle & shoulder internal rotation share pronation smoothly with forearmTwist & wrist so sleeve/cuff never pinch
-    addRot(bones, "clavicleL", 0.04, 0.04, 0.02);
-    addRot(bones, "clavicleR", 0.04, -0.04, -0.02);
-    addRot(bones, "upperArmL", -0.58 + typePulseL * 0.35, 0.25, -0.30);
-    addRot(bones, "forearmL", -1.20 - typePulseL, 0.65, -0.15);
-    addRot(bones, "forearmTwistL", 0, 0.90, 0);
-    addRot(bones, "handL", 0.05 + typePulseL * 0.8, 0.85, 0.24);
-    addRot(bones, "upperArmR", -0.58 + typePulseR * 0.35, -0.25, 0.30);
-    addRot(bones, "forearmR", -1.20 - typePulseR, -0.65, 0.15);
-    addRot(bones, "forearmTwistR", 0, -0.90, 0);
-    addRot(bones, "handR", 0.05 + typePulseR * 0.8, -0.85, -0.24);
+    addRot(bones, "footR", 0, -0.04, 0);
+
+    // Grounded pronated arm chain: wrists hover cleanly at y≈0.795 above desk & curved fingertips touch keycaps (y≈0.766)
+    addRot(bones, "clavicleL", 0.05, 0.09, 0.04);
+    addRot(bones, "clavicleR", 0.05, -0.09, -0.04);
+
+    addRot(bones, "upperArmL", -0.47, 0.24 + wristArcL * 0.45, -0.15);
+    addRot(bones, "forearmL", -1.48 - microArcL, 0.02, -0.28 + wristArcL * 0.4);
+    addRot(bones, "forearmTwistL", 0, 2.94, 0);
+    addRot(bones, "handL", -0.17 + microArcL * 0.8, 0.04, 0.04 + wristArcL * 0.35);
+
+    addRot(bones, "upperArmR", -0.47, -0.24 + wristArcR * 0.45, 0.15);
+    addRot(bones, "forearmR", -1.48 - microArcR, -0.02, 0.28 + wristArcR * 0.4);
+    addRot(bones, "forearmTwistR", 0, -2.94, 0);
+    addRot(bones, "handR", -0.17 + microArcR * 0.8, -0.04, -0.04 + wristArcR * 0.35);
   } else if (pose === "slumped") {
     rootOffset = [0, -0.34, 0];
     addRot(bones, "spineLower", 0.32, 0, 0);
@@ -657,12 +742,10 @@ export function evaluateBasePersonPose(
   // CALM ALIVE OVERLAY (applied smoothly on T-pose / Stand / Seated / Typing)
   // =========================================================================
   if (pose === "typing") {
-    // Gentle breath + attentive monitor scan without perturbing wrist/hand placement on the keyboard
-    addRot(bones, "spineLower", -breath * 0.012, 0, 0);
-    addRot(bones, "spineMid", -breath * 0.018, 0, 0);
-    addRot(bones, "spineUpper", -breath * 0.022, 0, 0);
-    addRot(bones, "neck", gazeNow.pitch * 0.25, gazeNow.yaw * 0.30, 0);
-    addRot(bones, "head", gazeNow.pitch * 0.35, gazeNow.yaw * 0.35, -gazeNow.yaw * 0.05);
+    // Soft breath + delicate eye-following tilt without perturbing hand placement on keyboard
+    addRot(bones, "spineLower", -breath * 0.008, 0, 0);
+    addRot(bones, "spineMid", -breath * 0.012, 0, 0);
+    addRot(bones, "spineUpper", -breath * 0.014, 0, 0);
   } else if (pose !== "falling" && pose !== "lyingPhone" && pose !== "standingPhone" && pose !== "scratchHead") {
     const aliveScale = pose === "slumped" ? 0.35 : 1.0;
 
@@ -770,25 +853,31 @@ export function evaluateBasePersonPose(
       0,
     );
   } else if (pose === "typing") {
-    // Pronated palm-down finger curl with rapid alternating keystroke strikes onto the keyboard
-    addRot(bones, "thumbL1", -0.12, 0, -0.14);
-    addRot(bones, "thumbL2", -0.14, 0, 0);
-    addRot(bones, "thumbL3", -0.08, 0, 0);
-    addRot(bones, "thumbR1", -0.12, 0, 0.14);
-    addRot(bones, "thumbR2", -0.14, 0, 0);
-    addRot(bones, "thumbR3", -0.08, 0, 0);
+    const gazeNow = evaluateTypingCodeCursor(tSec);
+    const activeStrike = gazeNow.typingBurst > 0.5 ? 1.0 : 0.12;
+    const thumbSpaceTap = Math.pow(Math.max(0, Math.sin(tSec * 5.2)), 4) * 0.12 * activeStrike;
+
+    // Pronated thumbs poised cleanly over spacebar with natural asymmetric thumb press
+    addRot(bones, "thumbL1", 0.06, 0.14, -0.14);
+    addRot(bones, "thumbL2", -0.10, 0, 0);
+    addRot(bones, "thumbL3", -0.06, 0, 0);
+    addRot(bones, "thumbR1", 0.06 - thumbSpaceTap * 0.5, -0.14, 0.14);
+    addRot(bones, "thumbR2", -0.10 - thumbSpaceTap * 0.4, 0, 0);
+    addRot(bones, "thumbR3", -0.06 - thumbSpaceTap * 0.2, 0, 0);
+
     const keyFingers = ["index", "middle", "ring", "pinky"] as const;
     for (let fi = 0; fi < keyFingers.length; fi++) {
       const fn = keyFingers[fi];
-      const spread = (fi - 1.5) * 0.035;
-      const tapL = Math.max(0, Math.sin(tSec * (9.2 + fi * 1.9) + fi * 2.1)) * 0.22;
-      const tapR = Math.max(0, Math.cos(tSec * (9.8 + fi * 1.7) + fi * 1.4)) * 0.22;
-      addRot(bones, `${fn}L1` as BoneName, -0.35 - tapL * 0.55, 0, spread);
-      addRot(bones, `${fn}L2` as BoneName, -0.45 - tapL * 0.45, 0, 0);
-      addRot(bones, `${fn}L3` as BoneName, -0.28 - tapL * 0.25, 0, 0);
-      addRot(bones, `${fn}R1` as BoneName, -0.35 - tapR * 0.55, 0, -spread);
-      addRot(bones, `${fn}R2` as BoneName, -0.45 - tapR * 0.45, 0, 0);
-      addRot(bones, `${fn}R3` as BoneName, -0.28 - tapR * 0.25, 0, 0);
+      const spread = (fi - 1.5) * 0.028;
+      // Snappy ease-in-out keystroke curve (pow^4 impulse for crisp timing & follow-through without clipping keycaps)
+      const tapL = Math.pow(Math.max(0, Math.sin(tSec * (8.2 + fi * 1.7) + fi * 2.1)), 4) * 0.11 * activeStrike;
+      const tapR = Math.pow(Math.max(0, Math.cos(tSec * (8.8 + fi * 1.5) + fi * 1.4)), 4) * 0.11 * activeStrike;
+      addRot(bones, `${fn}L1` as BoneName, -0.22 - tapL * 0.55, 0, spread);
+      addRot(bones, `${fn}L2` as BoneName, -0.30 - tapL * 0.45, 0, 0);
+      addRot(bones, `${fn}L3` as BoneName, -0.16 - tapL * 0.25, 0, 0);
+      addRot(bones, `${fn}R1` as BoneName, -0.22 - tapR * 0.55, 0, -spread);
+      addRot(bones, `${fn}R2` as BoneName, -0.30 - tapR * 0.45, 0, 0);
+      addRot(bones, `${fn}R3` as BoneName, -0.16 - tapR * 0.25, 0, 0);
     }
   } else {
     for (let fi = 0; fi < fingerNames.length; fi++) {

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { motion } from 'motion/react';
+import WaveReactive from './WaveReactive';
 
 interface ReactiveGroupContextValue {
   hoveredIndex: number | null;
@@ -92,9 +93,8 @@ export function ReactiveCard({
   const { hoveredIndex, setHoveredIndex, columns, animationsEnabled } =
     useContext(ReactiveGroupContext);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const [spot, setSpot] = useState({ x: 50, y: 50, active: false });
 
-  // Compute grid-coordinate sympathetic hover physics
+  // Calm, continuous spatial response so cards never abruptly "wake up" or snap on hover
   let targetY = 0;
   let targetX = 0;
   let targetScale = 1;
@@ -104,8 +104,8 @@ export function ReactiveCard({
   if (animationsEnabled && hoveredIndex !== null) {
     if (hoveredIndex === index) {
       isHovered = true;
-      targetY = -8;
-      targetScale = 1.016;
+      targetY = -4;
+      targetScale = 1.006;
     } else {
       const cols = Math.max(1, columns);
       const r1 = Math.floor(hoveredIndex / cols);
@@ -118,28 +118,16 @@ export function ReactiveCard({
 
       if (dist <= 1.08) {
         isNeighbor = true;
-        targetY = -3.8;
-        targetScale = 1.007;
-        targetX = Math.sign(dx) * 2.5;
+        targetY = -2;
+        targetScale = 1.002;
+        targetX = Math.sign(dx) * 1.5;
       } else if (dist <= 1.65) {
         isNeighbor = true;
-        targetY = -1.6;
-        targetScale = 1.003;
-        targetX = Math.sign(dx) * 1.2;
+        targetY = -1;
+        targetX = Math.sign(dx) * 0.8;
       }
     }
   }
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!animationsEnabled || !cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    setSpot({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-      active: true,
-    });
-  };
 
   return (
     <div
@@ -148,52 +136,35 @@ export function ReactiveCard({
       data-hovered={isHovered ? 'true' : 'false'}
       data-neighbor={isNeighbor ? 'true' : 'false'}
       onMouseEnter={() => setHoveredIndex(index)}
-      onMouseLeave={() => setSpot((s) => ({ ...s, active: false }))}
-      onMouseMove={handleMouseMove}
       onFocusCapture={() => setHoveredIndex(index)}
       onBlurCapture={() => setHoveredIndex(null)}
       className={`relative ${className}`}
     >
-      {/* Stationary outer hit wrapper prevents hover flicker while inner surface lifts & pulls neighbors */}
-      <motion.div
-        initial={animationsEnabled ? { opacity: 0, y: 12, filter: 'blur(8px)' } : false}
-        animate={{
-          opacity: 1,
-          x: targetX,
-          y: targetY,
-          scale: targetScale,
-          filter: 'blur(0px)',
-        }}
-        transition={{
-          opacity: { duration: animationsEnabled ? 0.28 : 0, delay: animationsEnabled ? revealDelay : 0, ease: [0.16, 1, 0.3, 1] },
-          filter: { duration: animationsEnabled ? 0.28 : 0, delay: animationsEnabled ? revealDelay : 0, ease: [0.16, 1, 0.3, 1] },
-          x: { type: 'spring', stiffness: 320, damping: 26 },
-          y: { type: 'spring', stiffness: 360, damping: 26 },
-          scale: { type: 'spring', stiffness: 360, damping: 26 },
-        }}
-        className={`relative h-full will-change-transform rounded-2xl transition-shadow duration-300 ${
-          isHovered
-            ? 'shadow-[-12px_28px_56px_-12px_rgba(0,0,0,0.28),-3px_10px_20px_-4px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[-14px_30px_64px_-12px_rgba(0,0,0,0.95),-4px_12px_24px_-4px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,90,38,0.34),inset_0_1px_0_rgba(255,255,255,0.14)]'
-            : isNeighbor
-              ? 'shadow-[-9px_22px_44px_-12px_rgba(0,0,0,0.2),-2px_7px_16px_-4px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[-11px_24px_50px_-12px_rgba(0,0,0,0.88),0_0_0_1px_rgba(255,255,255,0.13),inset_0_1px_0_rgba(255,255,255,0.1)]'
-              : 'float-surface'
-        } ${surfaceClassName}`}
-      >
-        {/* Subtle cursor-tracked alphaBlur sheen */}
-        {animationsEnabled && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
-            style={{
-              opacity: isHovered && spot.active ? 1 : isNeighbor ? 0.32 : 0,
-              background: isHovered
-                ? `radial-gradient(280px circle at ${spot.x}% ${spot.y}%, rgba(255, 90, 38, 0.11), transparent 72%)`
-                : 'radial-gradient(220px circle at 50% 0%, rgba(255, 255, 255, 0.05), transparent 70%)',
-            }}
-          />
-        )}
-        {children}
-      </motion.div>
+      <WaveReactive animationsEnabled={animationsEnabled} className="h-full">
+        {/* Stationary outer hit wrapper + silky eased cel-shaded comic card integrated with dot stage */}
+        <motion.div
+          initial={animationsEnabled ? { opacity: 0, y: 8 } : false}
+          animate={{
+            opacity: 1,
+            x: targetX,
+            y: targetY,
+            scale: targetScale,
+          }}
+          transition={{
+            opacity: { duration: animationsEnabled ? 0.26 : 0, delay: animationsEnabled ? revealDelay : 0, ease: [0.22, 1, 0.36, 1] },
+            x: { type: 'spring', stiffness: 210, damping: 28 },
+            y: { type: 'spring', stiffness: 220, damping: 28 },
+            scale: { type: 'spring', stiffness: 220, damping: 28 },
+          }}
+          className={`relative h-full will-change-transform float-surface ${
+            isHovered
+              ? 'border-[#0062D1] dark:border-[#4DA3FF] shadow-[7px_8px_0_#09090B] dark:shadow-[7px_8px_0_#000000,9px_10px_0_rgba(77,163,255,0.28)]'
+              : ''
+          } ${surfaceClassName}`}
+        >
+          {children}
+        </motion.div>
+      </WaveReactive>
     </div>
   );
 }

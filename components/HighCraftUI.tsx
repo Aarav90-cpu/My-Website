@@ -153,7 +153,7 @@ export function GlidingTabPill({
       aria-selected={ariaSelected}
       aria-current={ariaCurrent}
       onClick={onClick}
-      className={`relative inline-flex items-center justify-center gap-1.5 rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8370E] dark:focus-visible:ring-[#FF5A26] ${className}`}
+      className={`relative inline-flex items-center justify-center gap-1.5 rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0062D1] dark:focus-visible:ring-[#4DA3FF] ${className}`}
     >
       {active && (
         <motion.span
@@ -222,7 +222,7 @@ export function SquashToggle({
       <span
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
           checked
-            ? 'bg-[#C8370E] dark:bg-[#FF5A26]'
+            ? 'bg-[#0062D1] dark:bg-[#4DA3FF]'
             : 'bg-zinc-300 dark:bg-zinc-700'
         }`}
       >

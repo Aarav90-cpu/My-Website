@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'motion/react';
 import { GitBranch } from 'lucide-react';
-import type { ProjectItem } from '@/lib/portfolio-data';
+import { DEVELOPER_PROFILE, type ProjectItem } from '@/lib/portfolio-data';
 import { resolveGitHubRepoSlug, type GitHubOpenGraphMeta } from '@/lib/github-og';
 
 interface GitHubPreviewCardProps {
@@ -12,7 +12,77 @@ interface GitHubPreviewCardProps {
   animationsEnabled: boolean;
 }
 
+export interface YouTubeChannelMeta {
+  title: string;
+  description: string;
+  ogImage: string;
+  channelUrl: string;
+  source: 'extracted' | 'fallback';
+}
+
 const CLIENT_OG_CACHE = new Map<string, GitHubOpenGraphMeta>();
+let YOUTUBE_CHANNEL_CACHE: YouTubeChannelMeta | null = null;
+let prefetchStarted = false;
+
+export function getCachedYouTubeChannel(): YouTubeChannelMeta {
+  return (
+    YOUTUBE_CHANNEL_CACHE ?? {
+      title: DEVELOPER_PROFILE.youtubeHandle,
+      description:
+        'Original synth-pop tracks, Remotion character animations, and open-source visual experiments.',
+      ogImage: DEVELOPER_PROFILE.youtubeAvatarUrl,
+      channelUrl: DEVELOPER_PROFILE.youtubeUrl,
+      source: 'fallback',
+    }
+  );
+}
+
+/**
+ * Eagerly pre-fetches all GitHub repository OpenGraph cards, the @HandleITP YouTube
+ * channel metadata/avatar, and warms browser image decode caches on initial mount.
+ */
+export function prefetchPortfolioResources(projects: ProjectItem[]) {
+  if (typeof window === 'undefined' || prefetchStarted) return;
+  prefetchStarted = true;
+
+  const preloadUrl = (url: string) => {
+    if (!url) return;
+    const img = new window.Image();
+    img.referrerPolicy = 'no-referrer';
+    img.src = url;
+  };
+
+  preloadUrl(DEVELOPER_PROFILE.youtubeAvatarUrl);
+
+  fetch('/api/youtube-channel')
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: YouTubeChannelMeta | null) => {
+      if (!data?.ogImage) return;
+      YOUTUBE_CHANNEL_CACHE = data;
+      preloadUrl(data.ogImage);
+    })
+    .catch(() => {
+      // Fallback remains warm
+    });
+
+  for (const project of projects) {
+    const slug = resolveGitHubRepoSlug(project.repo);
+    if (slug) {
+      preloadUrl(`https://opengraph.githubassets.com/1/${slug}`);
+    }
+    if (CLIENT_OG_CACHE.has(project.repo)) continue;
+    fetch(`/api/github-og?repo=${encodeURIComponent(project.repo)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: GitHubOpenGraphMeta | null) => {
+        if (!data?.ogImage) return;
+        CLIENT_OG_CACHE.set(project.repo, data);
+        preloadUrl(data.ogImage);
+      })
+      .catch(() => {
+        // Fallback deterministic URL stays ready
+      });
+  }
+}
 
 export default function GitHubPreviewCard({
   project,
@@ -30,7 +100,7 @@ export default function GitHubPreviewCard({
         source: 'fallback',
       },
   );
-  const [imageReady, setImageReady] = useState(false);
+  const [imageReady, setImageReady] = useState(() => CLIENT_OG_CACHE.has(project.repo));
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
@@ -62,7 +132,7 @@ export default function GitHubPreviewCard({
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-zinc-100 dark:bg-[#0B0B0D]">
-      {/* #5 Skeleton Handoff: architectural monochrome shimmer resolves seamlessly into the GitHub preview */}
+      {/* Architectural monochrome shimmer resolving seamlessly into cached/pre-fetched GitHub OG image */}
       {!imageReady && !imageError && (
         <div
           aria-hidden="true"
@@ -70,7 +140,7 @@ export default function GitHubPreviewCard({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="h-3 w-28 rounded-full bg-zinc-300/80 dark:bg-white/10 animate-pulse" />
-            <div className="h-3 w-12 rounded-full bg-[#C8370E]/20 dark:bg-[#FF5A26]/25 animate-pulse" />
+            <div className="h-3 w-12 rounded-full bg-[#0062D1]/20 dark:bg-[#4DA3FF]/25 animate-pulse" />
           </div>
           <div className="space-y-2">
             <div className="h-4 w-3/4 rounded-md bg-zinc-300/80 dark:bg-white/10 animate-pulse" />
@@ -81,7 +151,7 @@ export default function GitHubPreviewCard({
 
       {imageError ? (
         <div className="flex h-full w-full flex-col justify-between p-4 bg-gradient-to-br from-zinc-100 to-zinc-200/70 dark:from-[#121215] dark:to-[#09090B]">
-          <div className="flex items-center gap-2 text-xs font-mono text-[#C8370E] dark:text-[#FF5A26]">
+          <div className="flex items-center gap-2 text-xs font-mono text-[#0062D1] dark:text-[#4DA3FF]">
             <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{ogMeta.slug}</span>
           </div>

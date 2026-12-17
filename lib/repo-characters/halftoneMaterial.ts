@@ -108,12 +108,9 @@ const HALFTONE_FRAGMENT_SHADER = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uLightDir);
 
-    // 12fps stepped hand-drawn animation boil seed (authentic drawn line life!)
     float boilStep = floor(uTime * 12.0);
     float scale4k = max(0.5, uResolution.y / 1080.0);
-    vec2 drawnCoord = gl_FragCoord.xy / max(1.0, scale4k * 3.0);
-    float lineBoil = (vnoise(drawnCoord * 0.14 + vec2(boilStep * 1.73, -boilStep * 1.19)) - 0.5) * 0.095;
-    float paperTooth = (vnoise(gl_FragCoord.xy / max(1.0, scale4k * 1.6)) - 0.5) * 0.028;
+    float paperTooth = 0.0;
 
     // Base albedo (solid color or procedural print canvas texture)
     vec3 albedo = uBaseColor;
@@ -131,59 +128,51 @@ const HALFTONE_FRAGMENT_SHADER = /* glsl */ `
     vec3 toLight = uPointPos - vWorldPos;
     float dist = length(toLight);
     vec3 pDir = toLight / max(0.001, dist);
-    float atten = uPointIntensity / (1.0 + 0.12 * dist * dist);
+    float atten = uPointIntensity / (1.0 + 0.14 * dist * dist);
     float pNdl = max(0.0, dot(N, pDir));
     vec3 pointContrib = uPointColor * pNdl * atten;
 
     float emissiveMag = max(max(uEmissive.r, uEmissive.g), uEmissive.b);
     float fresnel = 1.0 - abs(dot(N, V));
 
-    // Hand-drawn crease / edge detector via screen-space normal derivatives
+    // Clean crisp geometric crease detection without temporal flicker
     float normalEdge = length(fwidth(N));
-    float creaseInk = smoothstep(0.28, 0.62, normalEdge + lineBoil * 0.6);
+    float creaseInk = smoothstep(0.32, 0.70, normalEdge);
 
     vec3 finalColor = albedo;
 
     // =========================================================================
-    // STYLE 0: COMIC PRINT (Characters & Main Hero Assets — Edge-Only Halftone)
-    // Flat bright color, hard light bands, halftone dots ONLY on band edges,
-    // hand-drawn indigo ink lines on warm paper!
+    // STYLE 0: COMIC PRINT (Hard Cel Bands + Graded Ben-Day Halftone in Shadows)
     // =========================================================================
     if (uStyle < 0.5) {
-      // Crisp 3-step hard light bands
-      float bandMid = smoothstep(0.30, 0.34, smoothLight);
-      float bandHi = smoothstep(0.66, 0.70, smoothLight);
-      float celVal = 0.24 + bandMid * 0.44 + bandHi * 0.32;
+      // Crisp 3-step hard cel bands (zero temporal noise)
+      float bandMid = smoothstep(0.34, 0.37, smoothLight);
+      float bandHi = smoothstep(0.66, 0.69, smoothLight);
+      float celVal = 0.30 + bandMid * 0.40 + bandHi * 0.30;
 
-      vec3 shadowTint = mix(uShadowColor, vec3(0.09, 0.13, 0.32), 0.35);
-      vec3 lit = albedo * mix(shadowTint * 0.95, uKeyColor * 1.05, celVal)
-               + albedo * mix(shadowTint, uFillColor, hemi) * 0.24
-               + albedo * pointContrib * 0.85
+      vec3 shadowTint = mix(uShadowColor, vec3(0.05, 0.08, 0.18), 0.28);
+      vec3 lit = albedo * mix(shadowTint, uKeyColor * 1.06, celVal)
+               + albedo * mix(shadowTint, uFillColor, hemi) * 0.18
+               + albedo * pointContrib * 0.78
                + uEmissive * 0.88;
 
-      // Subtle warm paper tinting on highlights
-      lit = mix(lit, lit * mix(vec3(1.0), uPaperColor, 0.22), bandHi);
+      lit = mix(lit, lit * mix(vec3(1.0), uPaperColor, 0.16), bandHi);
       lit = clamp(mix(vec3(0.5), lit, uInkContrast * 0.96), 0.0, 1.0);
 
-      // RESTRAINED fine halftone dots ONLY along the light-band transition edge & shadow rim (never polka dots!)
-      float edgeBand1 = smoothstep(0.22, 0.31, smoothLight) * (1.0 - smoothstep(0.33, 0.43, smoothLight));
-      float deepRim = (1.0 - smoothstep(0.08, 0.24, smoothLight)) * 0.45;
-      float edgeZone = clamp(edgeBand1 * 0.85 + deepRim, 0.0, 1.0);
+      // Graded halftone: larger & denser in shadow areas, fading down to zero past light boundary
+      float shadowShade = 1.0 - smoothstep(0.18, 0.62, smoothLight);
+      float pitch = max(6.0, uDotPitch * 0.95 * scale4k);
+      float dotDensity = clamp(shadowShade * 0.82, 0.0, 0.82);
+      float dotMask = shadowShade > 0.02 ? edgeHalftoneDot(gl_FragCoord.xy, 0.785398, pitch, dotDensity) : 0.0;
 
-      float pitch = max(5.5, uDotPitch * 0.92 * scale4k);
-      float dotDensity = edgeZone * (0.52 - smoothLight * 0.22);
-      float dotMask = edgeHalftoneDot(gl_FragCoord.xy, 0.785398, pitch, dotDensity);
+      vec3 inkDotColor = mix(vec3(0.04, 0.06, 0.14), uShadowColor * 0.48, 0.42);
+      finalColor = mix(lit, inkDotColor, dotMask * clamp(shadowShade * 1.1, 0.0, 0.85) * 0.58 * (1.0 - clamp(emissiveMag * 0.75, 0.0, 0.75)));
 
-      // Indigo comic ink dots on shadow edges (strictly darker tonal dots so dark fabrics stay sleek & rich!)
-      vec3 indigoInk = vec3(0.07, 0.09, 0.20);
-      vec3 dotTint = mix(indigoInk, lit * 0.68, 0.35);
-      finalColor = mix(lit, dotTint, dotMask * edgeZone * 0.34 * (1.0 - clamp(emissiveMag * 0.7, 0.0, 0.7)));
-
-      // Hand-drawn indigo ink silhouette & structural crease lines with 12fps boil
-      float silInk = smoothstep(0.64 + lineBoil, 0.80 + lineBoil, fresnel);
-      float drawnLine = clamp(max(silInk, creaseInk * 0.62), 0.0, 1.0) * uOutlineStrength;
-      finalColor = mix(finalColor, indigoInk, drawnLine * (1.0 - clamp(emissiveMag * 0.65, 0.0, 0.65)));
-      finalColor = clamp(finalColor + paperTooth * 0.75, 0.0, 1.0);
+      // Crisp comic ink silhouette & crease lines
+      float silInk = smoothstep(0.68, 0.84, fresnel);
+      float drawnLine = clamp(max(silInk, creaseInk * 0.72), 0.0, 1.0) * uOutlineStrength;
+      finalColor = mix(finalColor, vec3(0.05, 0.06, 0.11), drawnLine * (1.0 - clamp(emissiveMag * 0.65, 0.0, 0.65)));
+      finalColor = clamp(finalColor, 0.0, 1.0);
     }
 
     // =========================================================================
@@ -218,65 +207,54 @@ const HALFTONE_FRAGMENT_SHADER = /* glsl */ `
         + uEmissive * 0.78;
 
       // Delicate hand-drawn plum-indigo toy contour (keeps drawn animation cohesion)
-      float toyLine = smoothstep(0.73 + lineBoil * 0.8, 0.88 + lineBoil * 0.8, fresnel) * uOutlineStrength * 0.55;
+      float toyLine = smoothstep(0.73, 0.88, fresnel) * uOutlineStrength * 0.55;
       finalColor = mix(finalColor, vec3(0.14, 0.10, 0.26), toyLine * (1.0 - clamp(emissiveMag * 0.65, 0.0, 0.65)));
       finalColor = clamp(finalColor + paperTooth * 0.35, 0.0, 1.0);
     }
 
     // =========================================================================
     // STYLE 2: RISOGRAPH (Feeds, Headlines, Reel Strips — 3 Spot Inks + Stipple)
-    // Fluorescent pink, riso blue, riso teal flat tints on warm paper,
-    // second blue shadow pass with STIPPLED edge, out-of-register key line!
     // =========================================================================
     else if (uStyle < 2.5) {
       vec3 risoPink = vec3(1.00, 0.28, 0.52);
       vec3 risoBlue = vec3(0.11, 0.36, 0.96);
       vec3 risoTeal = vec3(0.02, 0.68, 0.62);
 
-      // Project base albedo into the 3 authentic riso spot ink weights
       float wPink = clamp(albedo.r * 0.95 - albedo.g * 0.35 + uEmissive.r * 0.5, 0.0, 1.0);
       float wTeal = clamp(albedo.g * 0.88 - albedo.r * 0.25 + uEmissive.g * 0.45, 0.0, 1.0);
       float wBlue = clamp(albedo.b * 0.90 + (1.0 - max(albedo.r, albedo.g)) * 0.35 + uEmissive.b * 0.4, 0.0, 1.0);
 
-      // Flat risograph ink overprint on warm cream paper
       vec3 inkMix = uPaperColor;
       inkMix = mix(inkMix, inkMix * mix(vec3(1.0), risoPink, 0.86), clamp(wPink * 0.82, 0.0, 0.88));
       inkMix = mix(inkMix, inkMix * mix(vec3(1.0), risoTeal, 0.84), clamp(wTeal * 0.78, 0.0, 0.84));
       inkMix = mix(inkMix, inkMix * mix(vec3(1.0), risoBlue, 0.82), clamp(wBlue * 0.72, 0.0, 0.80));
 
-      // Preserve crisp procedural print text/graphics when mapped
       if (uUseMap > 0.5) {
         inkMix = mix(inkMix, albedo * uPaperColor * 0.98 + uEmissive * 0.55, 0.58);
       } else {
         inkMix = mix(inkMix, clamp(inkMix * 0.82 + uEmissive * 0.72, 0.0, 1.0), clamp(emissiveMag * 0.65, 0.0, 0.75));
       }
 
-      // Second Riso Blue shadow pass with FINE STIPPLED grain edge (NOT halftone circles!)
-      float stippleNoise = hash12(floor(gl_FragCoord.xy / max(1.0, scale4k * 1.15)) + vec2(boilStep * 0.5, 0.0));
+      float stippleNoise = hash12(floor(gl_FragCoord.xy / max(1.0, scale4k * 1.15)));
       float shadowMask = 1.0 - smoothstep(0.24, 0.58, smoothLight + (stippleNoise - 0.5) * 0.28);
       vec3 secondBluePass = inkMix * mix(vec3(1.0), risoBlue * 0.78, 0.72);
       finalColor = mix(inkMix, secondBluePass, shadowMask * 0.78);
       finalColor += pointContrib * albedo * 0.42;
 
-      // Key line printed slightly OUT OF REGISTER (hand-drawn offset ink pass!)
       float regShift = (0.04 + clamp(uCmykSplit, 0.0, 1.5) * 0.045);
-      float keyLineMain = smoothstep(0.68 + lineBoil, 0.84 + lineBoil, fresnel);
-      float keyLineOffset = smoothstep(0.62 - regShift + lineBoil, 0.78 - regShift + lineBoil, fresnel) * (1.0 - keyLineMain);
+      float keyLineMain = smoothstep(0.68, 0.84, fresnel);
+      float keyLineOffset = smoothstep(0.62 - regShift, 0.78 - regShift, fresnel) * (1.0 - keyLineMain);
       finalColor = mix(finalColor, risoPink * 0.88, keyLineOffset * 0.45 * uOutlineStrength);
       finalColor = mix(finalColor, vec3(0.08, 0.14, 0.36), max(keyLineMain, creaseInk * 0.5) * 0.82 * uOutlineStrength);
 
-      // Authentic tactile riso paper grain
       float risoGrain = (hash12(floor(gl_FragCoord.xy / max(1.0, scale4k * 0.9))) - 0.5) * 0.055;
       finalColor = clamp(finalColor + risoGrain, 0.0, 1.0);
     }
 
     // =========================================================================
-    // STYLE 3: PAINTED SCANS (Rooms, Floors, Dunes, Skyscrapers — NO Halftone)
-    // Calm flat planes in cool painted colors, visible directional brush strokes
-    // ONLY where light changes and around rims, fine canvas weave!
+    // STYLE 3: PAINTED SCANS
     // =========================================================================
     else {
-      // Calm flat cool-shifted painted plane color
       vec3 coolPaint = mix(albedo, albedo * vec3(0.90, 0.95, 1.05), 0.28);
       float softBand = smoothstep(0.20, 0.76, smoothLight);
       vec3 litPlane = coolPaint * mix(uShadowColor * 0.92 + vec3(0.04, 0.06, 0.10), uKeyColor * 0.98, 0.25 + softBand * 0.75)
@@ -284,14 +262,12 @@ const HALFTONE_FRAGMENT_SHADER = /* glsl */ `
                     + coolPaint * pointContrib * 0.72
                     + uEmissive * 0.82;
 
-      // Directional painterly brush strokes ONLY at light transitions (terminator) & rims!
       float terminatorZone = smoothstep(0.16, 0.42, smoothLight) * (1.0 - smoothstep(0.46, 0.74, smoothLight));
       float rimZone = smoothstep(0.46, 0.82, fresnel);
       float brushMask = clamp(terminatorZone * 0.92 + rimZone * 0.85, 0.0, 1.0);
 
-      // Anisotropic stretched brush strokes aligned diagonally along world/screen planes
       vec2 strokeUv = (vWorldPos.xy + vec2(vWorldPos.z * 0.7, -vWorldPos.z * 0.5)) * vec2(1.4, 8.2);
-      float stroke1 = vnoise(strokeUv + vec2(boilStep * 0.15, 0.0));
+      float stroke1 = vnoise(strokeUv);
       float stroke2 = vnoise(strokeUv * 1.9 + vec2(4.2, -2.1));
       float brush = (stroke1 * 0.65 + stroke2 * 0.35) - 0.5;
 
@@ -300,14 +276,12 @@ const HALFTONE_FRAGMENT_SHADER = /* glsl */ `
         : mix(litPlane, uShadowColor * 0.85, 0.48);
       finalColor = mix(litPlane, strokeColor, abs(brush) * 1.45 * brushMask);
 
-      // Subtle hand-drawn charcoal/indigo architectural edge line
-      float archEdge = clamp(max(smoothstep(0.74 + lineBoil, 0.88 + lineBoil, fresnel), creaseInk * 0.42), 0.0, 1.0);
+      float archEdge = clamp(max(smoothstep(0.74, 0.88, fresnel), creaseInk * 0.42), 0.0, 1.0);
       finalColor = mix(finalColor, vec3(0.08, 0.11, 0.20), archEdge * uOutlineStrength * 0.58);
 
-      // Subtle woven linen canvas tooth
       vec2 canvasP = gl_FragCoord.xy / max(1.0, scale4k * 2.2);
       float weave = (sin(canvasP.x * 3.14159) * sin(canvasP.y * 3.14159)) * 0.018;
-      finalColor = clamp(finalColor + weave + paperTooth * 0.55, 0.0, 1.0);
+      finalColor = clamp(finalColor + weave, 0.0, 1.0);
     }
 
     // Smooth atmospheric depth fog into painted sky horizon
