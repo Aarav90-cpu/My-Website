@@ -27,7 +27,7 @@ npm run build
 
 ## Live Deployment (GitHub Actions)
 
-Every push to `main` automatically runs tests, lints, compiles the project, and deploys the live site via `.github/workflows/deploy.yml`:
+Every push to `main` automatically runs tests, lints, compiles the project, and deploys the live site from root (`/`) to **[aaravkharade.duckdns.org](https://aaravkharade.duckdns.org)** via `.github/workflows/deploy.yml`:
 
-- **GitHub Pages (Default):** In your repository settings under **Settings → Pages**, set **Source** to **GitHub Actions**.
+- **GitHub Pages (Default):** In your repository settings under **Settings → Pages**, set **Source** to **GitHub Actions** and configure custom domain `aaravkharade.duckdns.org` (also included via `public/CNAME`).
 - **Optional Full-Stack Server:** Pushing to any Node.js host (`npm run build && npm run start`) also enables the `/api/github-og` OpenGraph metadata endpoint.

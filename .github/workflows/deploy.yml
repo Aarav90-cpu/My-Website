@@ -45,9 +45,7 @@ jobs:
         with:
           enablement: true
 
-      - name: Build static export bundle for GitHub Pages
-        env:
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - name: Build static export bundle for GitHub Pages (root /)
         run: |
           rm -rf .next out app/api
           cat << 'EOF' > next.config.ts
@@ -56,7 +54,6 @@ jobs:
           const nextConfig: NextConfig = {
             output: 'export',
             trailingSlash: true,
-            basePath: process.env.PAGES_BASE_PATH || undefined,
             images: {
               unoptimized: true,
             },
@@ -66,6 +63,8 @@ jobs:
           export default nextConfig;
           EOF
           npx next build
+          printf "aaravkharade.duckdns.org\n" > out/CNAME
+          touch out/.nojekyll
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

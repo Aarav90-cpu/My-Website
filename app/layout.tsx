@@ -13,10 +13,12 @@ import '@fontsource/jetbrains-mono/600.css';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://aaravkharade.duckdns.org'),
   title: 'Aarav Ravindra Kharade (@Aarav90-cpu) — Developer & Creator',
   description:
     'Portfolio of Aarav Ravindra Kharade (Aarav90-cpu / ARKHandlesIt): 13-year-old indie developer and creator building ARK-OS (Swift on Linux), Remotion animations, and open-source tools.',
   openGraph: {
+    url: 'https://aaravkharade.duckdns.org',
     title: 'Aarav Ravindra Kharade (@Aarav90-cpu) — Developer & Creator',
     description:
       'Portfolio of Aarav Ravindra Kharade (Aarav90-cpu / ARKHandlesIt): 13-year-old indie developer and creator building ARK-OS (Swift on Linux), Remotion animations, and open-source tools.',
