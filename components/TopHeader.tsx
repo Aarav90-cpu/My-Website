@@ -76,20 +76,26 @@ export default function TopHeader({
 
   return (
     <header className="sticky top-0 z-30 bg-gradient-to-b from-[var(--bg-canvas)]/72 via-[var(--bg-canvas)]/35 to-transparent pb-3 pt-1">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-1.5 sm:gap-8 px-2.5 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-1 sm:gap-8 px-2 sm:px-6">
         {/* Zone 1: Floating brand pill hovering above the halftone canvas */}
         <button
           type="button"
           onClick={handleBrandClick}
-          className="rounded-full bg-white/90 dark:bg-[#101012]/90 px-3 sm:px-4 py-1.5 text-[12px] sm:text-sm text-zinc-950 dark:text-white float-pill whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8370E] dark:focus-visible:ring-[#FF5A26]"
+          aria-label={DEVELOPER_PROFILE.name}
+          className="rounded-full bg-white/90 dark:bg-[#101012]/90 px-2.5 min-[460px]:px-3.5 sm:px-4 py-1.5 text-[12px] sm:text-sm text-zinc-950 dark:text-white float-pill whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8370E] dark:focus-visible:ring-[#FF5A26]"
         >
-          <KineticBrandMark text={DEVELOPER_PROFILE.name} />
+          <span className="min-[460px]:hidden">
+            <KineticBrandMark text="Aarav" />
+          </span>
+          <span className="hidden min-[460px]:inline">
+            <KineticBrandMark text={DEVELOPER_PROFILE.name} />
+          </span>
         </button>
 
         {/* Zone 2: #4 Floating Gliding Tab Pill Dock casting shadows over the halftone stage */}
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-0.5 sm:gap-1 rounded-full bg-white/90 dark:bg-[#101012]/92 p-0.5 sm:p-1 float-pill"
+          className="flex min-w-0 items-center gap-0.5 sm:gap-1 rounded-full bg-white/90 dark:bg-[#101012]/92 p-0.5 sm:p-1 float-pill"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
@@ -102,7 +108,7 @@ export default function TopHeader({
                 onClick={() => onNavigate(item.id)}
                 ariaCurrent={isActive ? 'page' : undefined}
                 pillClassName="bg-zinc-950/6 dark:bg-white/14 shadow-xs"
-                className={`px-2.5 sm:px-4 py-1 text-[11px] sm:text-xs font-medium ${
+                className={`px-2 min-[400px]:px-2.5 sm:px-4 py-1 text-[11px] sm:text-xs font-medium ${
                   isActive
                     ? 'text-zinc-950 dark:text-white font-semibold'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
@@ -121,7 +127,7 @@ export default function TopHeader({
         </nav>
 
         {/* Zone 3: Floating Theme Button + Origin-Aware Settings Popover */}
-        <div ref={menuRef} className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div ref={menuRef} className="relative flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onToggleTheme}

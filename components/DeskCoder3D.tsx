@@ -276,9 +276,9 @@ export default function DeskCoder3D({ theme, animationsEnabled }: DeskCoder3DPro
     const outlineMat = createSkinnedOutlineMaterial('#11131b', 0.0042);
     const mats = {
       hoodie: createSmoothCelMaterial({
-        baseColor: '#efe7d6',
-        shadowColor: '#8d806c',
-        rimColor: '#ffccb4',
+        baseColor: '#259e58',
+        shadowColor: '#0f4727',
+        rimColor: '#8df5b8',
         rimStrength: 0.34,
         decalMap: hoodieDecal,
       }),
