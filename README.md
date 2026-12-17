@@ -1,11 +1,33 @@
-<div align="center">
+# Aarav Ravindra Kharade (@Aarav90-cpu)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Personal portfolio showcasing **ARK-OS** (Swift & Linux userspace across 16 repositories), **Characters / BasePerson** (Three.js & Remotion 54-bone rig), **aPhysics**, and open-source developer & music tools.
 
-  <h1>Built with AI Studio</h2>
+## Stack
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Framework:** Next.js 15 (App Router, TypeScript)
+- **3D & Shaders:** Three.js (`BasePerson` 54-bone skeleton, cel & halftone shaders)
+- **Motion & UI:** Motion (`motion/react`), Tailwind CSS v4, Lucide Icons
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Local Development
 
-</div>
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Verification
+
+```bash
+npx --yes tsx --test lib/portfolio-logic.test.ts
+npm run lint
+npm run build
+```
+
+## Live Deployment (GitHub Actions)
+
+Every push to `main` automatically runs tests, lints, compiles the project, and deploys the live site via `.github/workflows/deploy.yml`:
+
+- **GitHub Pages (Default):** In your repository settings under **Settings → Pages**, set **Source** to **GitHub Actions**.
+- **Optional Full-Stack Server:** Pushing to any Node.js host (`npm run build && npm run start`) also enables the `/api/github-og` OpenGraph metadata endpoint.

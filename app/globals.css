@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #FAFAFA;
+  --bg-subtle: #F4F4F5;
+  --border-hairline: #E4E4E7;
+  --ink-primary: #09090B;
+  --ink-secondary: #52525B;
+  --accent: #C8370E;
+  --accent-ink: #FFFFFF;
+}
+
+.dark {
+  --bg-canvas: #070708;
+  --bg-surface: #101012;
+  --bg-subtle: #18181B;
+  --border-hairline: #242428;
+  --ink-primary: #FAFAFA;
+  --ink-secondary: #A1A1AA;
+  --accent: #FF5A26;
+  --accent-ink: #09090B;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    --font-display: 'Bricolage Grotesque';
+    --font-sans: 'Plus Jakarta Sans';
+    --font-mono: 'JetBrains Mono';
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Monochrome architectural fluted glass sheen inspired by reference captures */
+.fluted-backdrop {
+  background-image:
+    radial-gradient(ellipse 80% 62% at 68% 18%, rgba(0, 0, 0, 0.045), transparent 72%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.008) 0px,
+      rgba(0, 0, 0, 0.025) 9px,
+      rgba(0, 0, 0, 0.006) 18px,
+      rgba(255, 255, 255, 0.35) 26px
+    );
+  mask-image: radial-gradient(ellipse 92% 78% at 52% 26%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 92% 78% at 52% 26%, #000 35%, transparent 100%);
+}
+
+.dark .fluted-backdrop {
+  background-image:
+    radial-gradient(ellipse 80% 64% at 68% 20%, rgba(255, 255, 255, 0.11), transparent 72%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.052) 9px,
+      rgba(255, 255, 255, 0.01) 18px,
+      rgba(0, 0, 0, 0.28) 26px
+    );
+}
+
+/* Spatial floating UI surfaces casting soft directional shadows onto the halftone stage
+   aligned opposite the studio top-right key light (0.55, 0.85, 0.35) */
+.float-surface {
+  box-shadow:
+    -8px 18px 38px -12px rgba(9, 9, 11, 0.18),
+    -2px 6px 14px -4px rgba(9, 9, 11, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .float-surface {
+  box-shadow:
+    -10px 22px 46px -10px rgba(0, 0, 0, 0.86),
+    -3px 8px 18px -4px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.075),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.float-pill {
+  box-shadow:
+    -4px 10px 22px -6px rgba(9, 9, 11, 0.16),
+    -1px 3px 8px -2px rgba(9, 9, 11, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease;
+}
+
+.float-pill:hover {
+  box-shadow:
+    -7px 16px 28px -7px rgba(9, 9, 11, 0.22),
+    -2px 6px 12px -3px rgba(9, 9, 11, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.dark .float-pill {
+  box-shadow:
+    -5px 12px 26px -6px rgba(0, 0, 0, 0.85),
+    -2px 4px 10px -2px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.dark .float-pill:hover {
+  box-shadow:
+    -8px 18px 34px -6px rgba(0, 0, 0, 0.94),
+    -3px 6px 14px -3px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 90, 38, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.float-cta {
+  box-shadow:
+    -6px 14px 30px -8px rgba(200, 55, 14, 0.44),
+    -3px 8px 16px -4px rgba(9, 9, 11, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease;
+}
+
+.float-cta:hover {
+  box-shadow:
+    -9px 20px 38px -8px rgba(200, 55, 14, 0.54),
+    -4px 10px 20px -4px rgba(9, 9, 11, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.dark .float-cta {
+  box-shadow:
+    -6px 16px 34px -8px rgba(255, 90, 38, 0.38),
+    -4px 12px 24px -4px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.dark .float-cta:hover {
+  box-shadow:
+    -9px 22px 42px -8px rgba(255, 90, 38, 0.5),
+    -5px 14px 28px -4px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* Atmospheric alphaBlur masks & subtle luminous hairlines (no hard borders) */
+.alpha-blur-viewport {
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+.alpha-blur-field {
+  mask-image: radial-gradient(ellipse 98% 96% at 50% 48%, #000 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 98% 96% at 50% 48%, #000 58%, transparent 100%);
+}
+
+.hairline-fade {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(9, 9, 11, 0.14) 22%,
+    rgba(9, 9, 11, 0.14) 78%,
+    transparent 100%
+  );
+}
+
+.dark .hairline-fade {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.12) 22%,
+    rgba(255, 255, 255, 0.12) 78%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
