@@ -382,9 +382,9 @@ export const SOCIAL_DIRECTORY = [
   },
   {
     platform: 'Reddit',
-    handle: 'r/ARKEverything',
-    detail: 'ARK project discussions & Linux/Swift OS notes',
-    url: 'https://www.reddit.com/r/ARKEverything/',
+    handle: 'u/Ok_Sky3062',
+    detail: 'Personal Reddit profile & updates',
+    url: 'https://www.reddit.com/user/Ok_Sky3062/',
   },
 ];
 
